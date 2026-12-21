@@ -77,7 +77,7 @@
     },
     // ── combined sign-in / sign-up ────────────────────────────
     combined: {
-      desc: "Enter a username or e-mail. Sign in if you have an account; register right here if you don't.",
+      desc: "No account yet? Sign-up starts automatically.",
       identifierLabel: "Username or e-mail",
       identifierPh: "username / you{'@'}example.com",
       checking: "Looking up your account…",

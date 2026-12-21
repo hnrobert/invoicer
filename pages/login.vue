@@ -140,7 +140,6 @@ async function onPasskey() {
   <Card>
     <CardHeader>
       <CardTitle>{{ t("auth.login.title") }}</CardTitle>
-      <CardDescription>{{ t("auth.combined.desc") }}</CardDescription>
     </CardHeader>
     <CardContent>
       <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
@@ -259,5 +258,10 @@ async function onPasskey() {
         </Button>
       </form>
     </CardContent>
+    <CardFooter
+      class="justify-center text-center text-xs text-muted-foreground"
+    >
+      {{ t("auth.combined.desc") }}
+    </CardFooter>
   </Card>
 </template>
