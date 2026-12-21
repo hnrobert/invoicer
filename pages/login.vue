@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ProviderId } from "~/composables/useAuth";
+import { isValidUsername, USERNAME_MAX } from "#shared/username";
 
 definePageMeta({ layout: "auth", middleware: "guest" });
 
@@ -16,34 +17,40 @@ type Mode = "idle" | "known" | "new";
 const identifier = ref("");
 /** Only asked when registering with a username (a username is not an address). */
 const email = ref("");
+/** Username, asked when registering. */
+const username = ref("");
 const password = ref("");
 const confirmPassword = ref("");
 const mode = ref<Mode>("idle");
 const checking = ref(false);
 const loading = ref(false);
 
-// Username charset: letters (both cases), digits, hyphen, underscore.
-const USERNAME_RE = /^[A-Za-z0-9_-]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isEmail = computed(() => identifier.value.includes("@"));
-/** Registering with a username: the e-mail is a separate required field. */
+/** Registering: e-mail and username are both separate required fields. */
 const needsEmail = computed(() => mode.value === "new" && !isEmail.value);
+const needsName = computed(() => mode.value === "new");
 /** The address an account is created under. */
 const newAccountEmail = computed(() =>
   isEmail.value ? identifier.value.trim() : email.value.trim(),
 );
-/** The username an account is created under (derived from an e-mail). */
-const signUpName = computed(() =>
-  isEmail.value
-    ? (identifier.value.split("@")[0] ?? "").replace(/[^A-Za-z0-9_-]/g, "")
-    : identifier.value.trim(),
-);
+/** The username an account is created under — always typed, never derived
+ *  from the e-mail (the derived form could be too short / empty / start with
+ *  a digit, and the user could not tell why sign-up was refused). */
+const signUpName = computed(() => username.value.trim());
+const usernameProblem = computed(() => {
+  if (!needsName.value || !username.value) return "";
+  return isValidUsername(username.value.trim())
+    ? ""
+    : t("auth.register.nameInvalid");
+});
 
 const canSubmit = computed(() => {
   if (!identifier.value.trim() || loading.value) return false;
   if (mode.value === "new")
     return (
+      isValidUsername(signUpName.value) &&
       password.value.length >= 8 &&
       password.value === confirmPassword.value &&
       (!needsEmail.value || EMAIL_RE.test(email.value.trim()))
@@ -81,7 +88,10 @@ watch(identifier, (v) => {
   mode.value = "idle";
   if (timer) clearTimeout(timer);
   if (!was) return;
-  const ready = isEmail.value ? EMAIL_RE.test(was) : USERNAME_RE.test(was);
+  // Look-up must accept ANY existing name — the sign-up rule (3+ chars,
+  // letter first) is not retroactive, and older accounts may not satisfy
+  // it. Restricting the look-up to the rule would lock them out.
+  const ready = isEmail.value ? EMAIL_RE.test(was) : true;
   if (!ready) return;
   timer = setTimeout(() => {
     if (identifier.value.trim() === was) void resolve();
@@ -159,6 +169,24 @@ async function onPasskey() {
           </p>
           <p v-else-if="mode === 'new'" class="text-xs text-muted-foreground">
             {{ t("auth.combined.newHint") }}
+          </p>
+        </div>
+
+        <div v-if="needsName" class="flex flex-col gap-2">
+          <Label for="username">{{ t("auth.register.nameLabel") }}</Label>
+          <Input
+            id="username"
+            v-model="username"
+            :placeholder="t('auth.register.namePlaceholder')"
+            autocomplete="username"
+            :maxlength="USERNAME_MAX"
+            :disabled="loading"
+          />
+          <p class="text-xs text-muted-foreground">
+            {{ t("auth.register.nameHint") }}
+          </p>
+          <p v-if="usernameProblem" class="text-xs text-red-600">
+            {{ usernameProblem }}
           </p>
         </div>
 

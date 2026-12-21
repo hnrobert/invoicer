@@ -6,6 +6,11 @@ import {
   primaryForLoginIdentifier,
 } from "#server/utils/emails";
 import { ensureBootstrapAdmin } from "#server/utils/superadmin";
+import {
+  isValidUsername,
+  USERNAME_MSG as MSG_USERNAME,
+  USERNAME_TAKEN_MSG as MSG_USERNAME_TAKEN,
+} from "#shared/username";
 
 // Mounts the Better Auth handler under /api/auth/* (sign-in, sign-up, sign-out,
 // get-session, OAuth callbacks). better-auth owns all sub-paths — except the
@@ -75,14 +80,14 @@ export default defineEventHandler(async (event) => {
     typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
 
   if (isSignUp) {
-    // Username policy: letters (both cases), digits, hyphen, underscore only.
+    // Username policy — shared with the client (shared/username.ts).
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
-    if (!/^[A-Za-z0-9_-]{1,39}$/.test(name)) {
-      throw createError({
-        statusCode: 400,
-        message:
-          "Username may only contain letters (a-z, A-Z), digits, - and _ (1-39 characters).",
-      });
+    if (!isValidUsername(name)) {
+      throw createError({ statusCode: 400, message: MSG_USERNAME });
+    }
+    // Usernames sign in, so they must be unique (matched case-insensitively).
+    if (await primaryForLoginIdentifier(name)) {
+      throw createError({ statusCode: 409, message: MSG_USERNAME_TAKEN });
     }
   }
 

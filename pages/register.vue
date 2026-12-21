@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ProviderId } from "~/composables/useAuth";
+import { USERNAME_RE, USERNAME_MIN, USERNAME_MAX } from "#shared/username";
 
 definePageMeta({ layout: "auth", middleware: "guest" });
 
@@ -24,9 +25,6 @@ const email = ref("");
 const password = ref("");
 const confirm = ref("");
 const loading = ref(false);
-
-// Username charset: letters (both cases), digits, hyphen, underscore.
-const USERNAME_RE = /^[A-Za-z0-9_-]+$/;
 
 async function onSubmit() {
   if (password.value !== confirm.value) {
@@ -102,8 +100,9 @@ async function onOAuth(provider: ProviderId) {
             v-model="name"
             :placeholder="t('auth.register.namePlaceholder')"
             autocomplete="username"
-            maxlength="39"
-            pattern="[A-Za-z0-9_\-]+"
+            :maxlength="USERNAME_MAX"
+            :minlength="USERNAME_MIN"
+            pattern="[A-Za-z][A-Za-z0-9_\-]{2,38}"
             :title="t('auth.register.nameHint')"
             required
             :disabled="loading"

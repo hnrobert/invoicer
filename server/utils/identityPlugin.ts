@@ -3,6 +3,11 @@ import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { sqlGet, takeParkedIdentity } from "./auth";
 import { findEmailOwner } from "./emails";
+import {
+  isValidUsername,
+  USERNAME_MSG,
+  USERNAME_TAKEN_MSG,
+} from "#shared/username";
 
 /**
  * Identity endpoints as a Better Auth plugin — mounted under /api/auth/*,
@@ -62,11 +67,8 @@ export function identityPlugin(): BetterAuthPlugin {
               : "";
           const password =
             typeof body.password === "string" ? body.password : "";
-          if (!/^[A-Za-z0-9_-]{1,39}$/.test(name)) {
-            throw new APIError("BAD_REQUEST", {
-              message:
-                "Username may only contain letters (a-z, A-Z), digits, - and _ (1-39 characters).",
-            });
+          if (!isValidUsername(name)) {
+            throw new APIError("BAD_REQUEST", { message: USERNAME_MSG });
           }
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             throw new APIError("BAD_REQUEST", { message: "Invalid e-mail" });
@@ -85,7 +87,8 @@ export function identityPlugin(): BetterAuthPlugin {
                 "GitHub verification expired — start again with “Sign in with GitHub”.",
             });
           }
-          // A username / e-mail may already be taken (the lookup only advises).
+          // A username / e-mail may already be taken (the lookup only
+          // advises) — report which one.
           const [nameTaken, emailOwner] = await Promise.all([
             sqlGet<{ id: string }>(
               'SELECT id FROM "user" WHERE lower(name) = $1 LIMIT 1',
@@ -93,12 +96,13 @@ export function identityPlugin(): BetterAuthPlugin {
             ),
             findEmailOwner(email),
           ]);
-          const clash =
-            nameTaken ?? (emailOwner ? { id: emailOwner } : undefined);
-          if (clash) {
+          if (nameTaken) {
+            throw new APIError("CONFLICT", { message: USERNAME_TAKEN_MSG });
+          }
+          if (emailOwner) {
             throw new APIError("CONFLICT", {
               message:
-                "Username or e-mail is already taken. Choose another and try again.",
+                "This e-mail is already linked to an account. Sign in to that account, or use a different e-mail.",
             });
           }
           // This GitHub account got linked while the user sat on the form.
