@@ -3,20 +3,111 @@ import type { ProviderId } from "~/composables/useAuth";
 
 definePageMeta({ layout: "auth", middleware: "guest" });
 
+// Combined sign-in / sign-up. ONE field takes a username or an e-mail; the
+// lookup endpoint says whether an account exists, and the form unfolds into
+// either the password step or the full registration — nobody has to know in
+// advance whether they have an account.
 const { t } = useI18n();
 const route = useRoute();
-const { signInEmail, signInSocial, loginWithPasskey } = useAuth();
+const { signInEmail, signUpEmail, signInSocial, loginWithPasskey } = useAuth();
 const { list: providerList } = useOAuthProviders();
 
+type Mode = "idle" | "known" | "new";
+const identifier = ref("");
+/** Only asked when registering with a username (a username is not an address). */
 const email = ref("");
 const password = ref("");
+const confirmPassword = ref("");
+const mode = ref<Mode>("idle");
+const checking = ref(false);
 const loading = ref(false);
 
+// Username charset: letters (both cases), digits, hyphen, underscore.
+const USERNAME_RE = /^[A-Za-z0-9_-]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isEmail = computed(() => identifier.value.includes("@"));
+/** Registering with a username: the e-mail is a separate required field. */
+const needsEmail = computed(() => mode.value === "new" && !isEmail.value);
+/** The address an account is created under. */
+const newAccountEmail = computed(() =>
+  isEmail.value ? identifier.value.trim() : email.value.trim(),
+);
+/** The username an account is created under (derived from an e-mail). */
+const signUpName = computed(() =>
+  isEmail.value
+    ? (identifier.value.split("@")[0] ?? "").replace(/[^A-Za-z0-9_-]/g, "")
+    : identifier.value.trim(),
+);
+
+const canSubmit = computed(() => {
+  if (!identifier.value.trim() || loading.value) return false;
+  if (mode.value === "new")
+    return (
+      password.value.length >= 8 &&
+      password.value === confirmPassword.value &&
+      (!needsEmail.value || EMAIL_RE.test(email.value.trim()))
+    );
+  return password.value.length > 0;
+});
+
+function redirectTarget(): string {
+  const r = route.query.redirect;
+  return typeof r === "string" && r.startsWith("/") ? r : "/";
+}
+
+/** Ask the server whether this identifier has an account. */
+async function resolve() {
+  const q = identifier.value.trim();
+  if (!q) return;
+  checking.value = true;
+  try {
+    const r = await $fetch<{ exists: boolean }>("/api/auth/identity/lookup", {
+      query: { q },
+    });
+    mode.value = r.exists ? "known" : "new";
+  } catch {
+    mode.value = "idle"; // lookup unavailable — let the submit error speak
+  } finally {
+    checking.value = false;
+  }
+}
+
+// Re-resolve whenever the identifier changes (debounced), so the form
+// reflects what will happen before the user presses the button.
+let timer: ReturnType<typeof setTimeout> | null = null;
+watch(identifier, (v) => {
+  const was = v.trim();
+  mode.value = "idle";
+  if (timer) clearTimeout(timer);
+  if (!was) return;
+  const ready = isEmail.value ? EMAIL_RE.test(was) : USERNAME_RE.test(was);
+  if (!ready) return;
+  timer = setTimeout(() => {
+    if (identifier.value.trim() === was) void resolve();
+  }, 350);
+});
+
 async function onSubmit() {
+  if (!canSubmit.value) return;
+  if (mode.value === "idle") {
+    // Not resolved yet (e.g. the user typed and pressed Enter at once).
+    await resolve();
+    if (mode.value === "idle") return;
+  }
   loading.value = true;
   try {
-    await signInEmail(email.value.trim(), password.value);
-    await navigateTo((route.query.redirect as string) || "/");
+    const id = identifier.value.trim();
+    if (mode.value === "new") {
+      await signUpEmail(
+        signUpName.value,
+        newAccountEmail.value,
+        password.value,
+      );
+    } else {
+      await signInEmail(id, password.value);
+    }
+    await navigateTo(redirectTarget());
   } catch (e) {
     toast.error(messageFromError(e, t("auth.login.failed")));
   } finally {
@@ -27,11 +118,7 @@ async function onSubmit() {
 async function onOAuth(provider: ProviderId) {
   try {
     // Continue to the originally requested page after the OAuth round-trip.
-    const redirect = route.query.redirect;
-    await signInSocial(
-      provider,
-      typeof redirect === "string" && redirect.startsWith("/") ? redirect : "/",
-    );
+    await signInSocial(provider, redirectTarget());
   } catch (e) {
     toast.error(messageFromError(e, t("auth.oauth.failed")));
   }
@@ -40,11 +127,7 @@ async function onOAuth(provider: ProviderId) {
 async function onPasskey() {
   try {
     await loginWithPasskey();
-    const redirect = route.query.redirect;
-    navigateTo(
-      typeof redirect === "string" && redirect.startsWith("/") ? redirect : "/",
-      { replace: true },
-    );
+    navigateTo(redirectTarget(), { replace: true });
   } catch (e) {
     // WebAuthn requires a secure context (https or localhost) and browser
     // support — surface the browser/lib message directly.
@@ -57,12 +140,31 @@ async function onPasskey() {
   <Card>
     <CardHeader>
       <CardTitle>{{ t("auth.login.title") }}</CardTitle>
-      <CardDescription>{{ t("auth.login.desc") }}</CardDescription>
+      <CardDescription>{{ t("auth.combined.desc") }}</CardDescription>
     </CardHeader>
     <CardContent>
       <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
         <div class="flex flex-col gap-2">
-          <Label for="email">{{ t("auth.login.emailLabel") }}</Label>
+          <Label for="identifier">{{
+            t("auth.combined.identifierLabel")
+          }}</Label>
+          <Input
+            id="identifier"
+            v-model="identifier"
+            :placeholder="t('auth.combined.identifierPh')"
+            autocomplete="username"
+            :disabled="loading"
+          />
+          <p v-if="checking" class="text-xs text-muted-foreground">
+            {{ t("auth.combined.checking") }}
+          </p>
+          <p v-else-if="mode === 'new'" class="text-xs text-muted-foreground">
+            {{ t("auth.combined.newHint") }}
+          </p>
+        </div>
+
+        <div v-if="needsEmail" class="flex flex-col gap-2">
+          <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
           <Input
             id="email"
             v-model="email"
@@ -72,19 +174,53 @@ async function onPasskey() {
             :disabled="loading"
           />
         </div>
-        <div class="flex flex-col gap-2">
-          <Label for="password">{{ t("auth.login.passwordLabel") }}</Label>
+
+        <div v-if="mode !== 'idle'" class="flex flex-col gap-2">
+          <Label for="password">{{
+            mode === "new"
+              ? t("auth.register.passwordLabel")
+              : t("auth.login.passwordLabel")
+          }}</Label>
           <Input
             id="password"
             v-model="password"
             type="password"
             placeholder="••••••••"
-            autocomplete="current-password"
+            :autocomplete="mode === 'new' ? 'new-password' : 'current-password'"
             :disabled="loading"
           />
         </div>
-        <Button type="submit" :disabled="loading" class="mt-1">
-          {{ loading ? t("auth.login.submitting") : t("auth.login.submit") }}
+
+        <div v-if="mode === 'new'" class="flex flex-col gap-2">
+          <Label for="confirm">{{ t("auth.register.confirmLabel") }}</Label>
+          <Input
+            id="confirm"
+            v-model="confirmPassword"
+            type="password"
+            placeholder="••••••••"
+            autocomplete="new-password"
+            :disabled="loading"
+          />
+          <p
+            v-if="confirmPassword && password !== confirmPassword"
+            class="text-xs text-red-600"
+          >
+            {{ t("auth.register.passwordMismatch") }}
+          </p>
+        </div>
+
+        <Button type="submit" :disabled="!canSubmit" class="mt-1">
+          <Icon
+            v-if="loading || checking"
+            spec="LoaderCircle"
+            :size="16"
+            class="animate-spin"
+          />
+          {{
+            mode === "new"
+              ? t("auth.combined.createAndSignIn")
+              : t("auth.login.submit")
+          }}
         </Button>
 
         <template v-if="providerList.length">
@@ -123,13 +259,5 @@ async function onPasskey() {
         </Button>
       </form>
     </CardContent>
-    <CardFooter class="justify-center text-sm text-muted-foreground">
-      {{ t("auth.login.noAccount") }}
-      <NuxtLink
-        to="/register"
-        class="ml-1 font-medium text-foreground underline hover:opacity-70"
-        >{{ t("auth.login.registerLink") }}</NuxtLink
-      >
-    </CardFooter>
   </Card>
 </template>

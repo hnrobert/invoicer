@@ -47,6 +47,7 @@
       nameLabel: "Username",
       namePlaceholder: "your-name",
       nameHint: "Letters (a-z, A-Z), digits, - and _ only; 1-39 characters.",
+      githubLinked: "GitHub verified. Finish signing up below and this GitHub account will be linked to your new account. Use your own e-mail — the one on GitHub is never read.",
       nameInvalid: "Username may only contain letters, digits, - and _",
       emailLabel: "Email",
       passwordLabel: "Password",
@@ -73,6 +74,15 @@
       wechat: "Sign in with WeChat",
       failed: "Sign-in failed",
       notLinked: "This provider is already linked to another account. Log in to that account first, then connect this provider from Account settings to merge them.",
+    },
+    // ── combined sign-in / sign-up ────────────────────────────
+    combined: {
+      desc: "Enter a username or e-mail. Sign in if you have an account; register right here if you don't.",
+      identifierLabel: "Username or e-mail",
+      identifierPh: "username / you{'@'}example.com",
+      checking: "Looking up your account…",
+      newHint: "No account yet — fill in the fields below to create one and sign in.",
+      createAndSignIn: "Create account & sign in",
     },
   },
 

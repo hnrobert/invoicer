@@ -1,6 +1,10 @@
 import type { H3Event } from "h3";
-import { auth } from "#server/utils/auth";
-import { findEmailOwner, primaryForLogin } from "#server/utils/emails";
+import { auth, handleSocialCallback } from "#server/utils/auth";
+import {
+  findEmailOwner,
+  primaryForLogin,
+  primaryForLoginIdentifier,
+} from "#server/utils/emails";
 import { ensureBootstrapAdmin } from "#server/utils/superadmin";
 
 // Mounts the Better Auth handler under /api/auth/* (sign-in, sign-up, sign-out,
@@ -53,7 +57,15 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!isSignUp && !isSignIn) {
-    return auth.handler(toWebRequest(event));
+    const req = toWebRequest(event);
+    if (
+      event.method === "GET" &&
+      (path === "/callback/github" || path === "/callback/wechat")
+    ) {
+      const state = getCookie(event, "better-auth.state") ?? "";
+      return handleSocialCallback(state, req);
+    }
+    return auth.handler(req);
   }
 
   const raw = (await readBody<Record<string, unknown>>(event).catch(
@@ -87,8 +99,14 @@ export default defineEventHandler(async (event) => {
       });
     }
   }
-  if (isSignIn && email) {
-    const primary = await primaryForLogin(email);
+  // Sign in with a USERNAME or an e-mail (the sign-in field takes either):
+  // a username maps to the account's primary e-mail first, then a linked
+  // secondary e-mail maps the same way.
+  if (isSignIn) {
+    const identifier = typeof raw.email === "string" ? raw.email.trim() : "";
+    const byName = await primaryForLoginIdentifier(identifier);
+    const primary =
+      byName ?? (identifier ? await primaryForLogin(identifier) : null);
     if (primary) raw.email = primary;
   }
 

@@ -6,6 +6,18 @@ definePageMeta({ layout: "auth", middleware: "guest" });
 const { t } = useI18n();
 const { signUpEmail, signInSocial } = useAuth();
 const { list: providerList } = useOAuthProviders();
+const route = useRoute();
+
+// ?gh=<token>: the visitor arrived from "Sign in with GitHub" with a GitHub
+// account that is not registered here. GitHub only proved WHO they are on
+// GitHub — its e-mail is never used — so they finish this normal sign-up form
+// (own username / e-mail / password) and the GitHub account is linked to the
+// new account on submit.
+const ghToken = computed(() => {
+  const v = route.query.gh;
+  return typeof v === "string" && /^[A-Za-z0-9_-]{16,80}$/.test(v) ? v : "";
+});
+const withGithub = computed(() => ghToken.value.length > 0);
 
 const name = ref("");
 const email = ref("");
@@ -27,13 +39,33 @@ async function onSubmit() {
   }
   loading.value = true;
   try {
-    await signUpEmail(name.value.trim(), email.value.trim(), password.value);
+    if (withGithub.value) {
+      // Sign up AND link the parked GitHub identity in one step (the server
+      // consumes the single-use token, creates the account with the details
+      // typed here, links GitHub, and signs the user in).
+      await $fetch("/api/auth/identity/signup-social", {
+        method: "POST",
+        body: {
+          token: ghToken.value,
+          name: name.value.trim(),
+          email: email.value.trim(),
+          password: password.value,
+        },
+      });
+      await refreshUserAfterGithub();
+    } else {
+      await signUpEmail(name.value.trim(), email.value.trim(), password.value);
+    }
     await navigateTo("/");
   } catch (e) {
     toast.error(messageFromError(e, t("auth.register.failed")));
   } finally {
     loading.value = false;
   }
+}
+/** The signup-github endpoint sets the session cookie itself — re-read it. */
+async function refreshUserAfterGithub() {
+  await useAuth().refreshUser();
 }
 
 async function onOAuth(provider: ProviderId) {
@@ -53,6 +85,13 @@ async function onOAuth(provider: ProviderId) {
     </CardHeader>
     <CardContent>
       <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
+        <div
+          v-if="withGithub"
+          class="flex items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm"
+        >
+          <Icon spec="Github" :size="16" class="mt-0.5 shrink-0" />
+          <span>{{ t("auth.register.githubLinked") }}</span>
+        </div>
         <div class="flex flex-col gap-2">
           <Label for="name">{{ t("auth.register.nameLabel") }}</Label>
           <!-- Chromium compiles pattern= with the regex v flag, where a
@@ -112,7 +151,7 @@ async function onOAuth(provider: ProviderId) {
           }}
         </Button>
 
-        <template v-if="providerList.length">
+        <template v-if="providerList.length && !withGithub">
           <div class="relative my-1">
             <div class="absolute inset-0 flex items-center">
               <span class="w-full border-t" />

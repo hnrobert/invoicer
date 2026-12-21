@@ -1,5 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { betterAuth } from "better-auth";
+import { github, wechat } from "better-auth/social-providers";
 import { organization } from "better-auth/plugins";
 import {
   adminAc,
@@ -7,6 +10,7 @@ import {
   ownerAc,
 } from "better-auth/plugins/organization/access";
 import { passkeyPlugin } from "./passkeyPlugin";
+import { identityPlugin } from "./identityPlugin";
 
 const githubId = process.env.GITHUB_CLIENT_ID;
 const githubSecret = process.env.GITHUB_CLIENT_SECRET;
@@ -71,6 +75,116 @@ export async function sqlRun(
   }
 }
 
+/**
+ * Park a social identity that signed in successfully but has no account here.
+ * We never auto-create a user from a social login (the e-mail a provider
+ * reports is not ours to treat as an identity, and the user still needs a
+ * username + password), so the identity waits in Better Auth's own
+ * `verification` table under a single-use random token; /register?gh=<token>
+ * consumes it. Tokens expire after 10 minutes.
+ */
+const PARK_TTL_MS = 10 * 60_000;
+const PARK_PREFIX = "oauth-park:";
+async function parkIdentity(
+  providerId: "github" | "wechat",
+  accountId: string,
+  name: string,
+): Promise<string> {
+  const token = randomBytes(24).toString("base64url");
+  await sqlRun(
+    'INSERT INTO "verification" (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $5)',
+    [
+      randomBytes(12).toString("hex"),
+      PARK_PREFIX + token,
+      JSON.stringify({ providerId, accountId, name: name.slice(0, 80) }),
+      new Date(Date.now() + PARK_TTL_MS),
+      new Date(),
+    ],
+  );
+  return token;
+}
+
+/** Take the parked identity for a token — once; expired tokens are dropped. */
+export async function takeParkedIdentity(
+  token: string,
+): Promise<{ providerId: "github" | "wechat"; accountId: string } | null> {
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(token)) return null;
+  const row = await sqlGet<{ value: string; expiresAt: Date }>(
+    'DELETE FROM "verification" WHERE identifier = $1 RETURNING value, "expiresAt"',
+    [PARK_PREFIX + token],
+  );
+  if (!row) return null;
+  if (new Date(row.expiresAt).getTime() < Date.now()) return null;
+  try {
+    const v = JSON.parse(row.value);
+    return v.providerId === "github" || v.providerId === "wechat"
+      ? { providerId: v.providerId, accountId: String(v.accountId) }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Per-request hand-off between a social OAuth callback and `getUserInfo`: the
+ * forwarding layer runs `auth.handler(req)` inside `withOAuthState(state, …)`,
+ * so `getUserInfo` — called by better-auth within that same call chain — can
+ * key the token of the identity it parks by THIS callback's OAuth state.
+ * Keyed per request (never a single "latest" slot), so two people signing in
+ * with unregistered accounts at the same moment cannot cross tokens.
+ */
+const oauthStateCtx = new AsyncLocalStorage<string>();
+export function withOAuthState<T>(state: string, fn: () => Promise<T>) {
+  return oauthStateCtx.run(state, fn);
+}
+function currentOAuthState(): string | undefined {
+  return oauthStateCtx.getStore();
+}
+
+/** OAuth state → token of the identity parked during that callback. */
+const parkedByState = new Map<string, { token: string; at: number }>();
+function parkTokenByState(state: string, token: string): void {
+  parkedByState.set(state, { token, at: Date.now() });
+  if (parkedByState.size > 1000) {
+    const cutoff = Date.now() - 15 * 60_000;
+    for (const [k, v] of parkedByState)
+      if (v.at < cutoff) parkedByState.delete(k);
+  }
+}
+export function takeParkedToken(state: string): string | null {
+  const v = parkedByState.get(state);
+  parkedByState.delete(state);
+  if (!v || Date.now() - v.at > 15 * 60_000) return null;
+  return v.token;
+}
+
+/**
+ * A social OAuth callback (GitHub / WeChat), as served by this site.
+ * better-auth keys the sign-in on the provider account id only; when that
+ * account is not linked here it answers "account_not_linked" (implicit
+ * by-e-mail linking is disabled) with a redirect to its /error page. That hop
+ * is rewritten into the normal sign-up page, carrying the token of the
+ * identity parked during THIS callback (the OAuth state cookie identifies it
+ * — see withOAuthState). A linked account never gets here: it is signed in.
+ */
+export async function handleSocialCallback(
+  state: string,
+  req: Request,
+): Promise<Response> {
+  const res = await withOAuthState(state, () => auth.handler(req));
+  const loc = res.headers.get("location") ?? "";
+  const isRefused =
+    res.status >= 300 &&
+    res.status < 400 &&
+    loc.includes("error=account_not_linked");
+  if (!isRefused) return res;
+  const token = takeParkedToken(state);
+  if (!token) return res;
+  const headers = new Headers(res.headers);
+  headers.set("location", `/register?gh=${encodeURIComponent(token)}`);
+  return new Response(null, { status: 302, headers });
+}
+
 export const auth = betterAuth({
   // Identity fields edited under Settings → Profile (grouped together) and
   // consumed by the UNNC claim-form export: real name (姓名, distinct from
@@ -114,22 +228,100 @@ export const auth = betterAuth({
             clientId: githubId,
             clientSecret: githubSecret,
             scope: ["user:email"],
+            // GitHub sign-in keys ONLY on the GitHub account id. The e-mail
+            // GitHub reports is never read for identity: one person may own
+            // several GitHub accounts sharing an address, and each GitHub
+            // account is a separate login here. Never mixed with the site's
+            // own e-mail accounts.
+            //
+            //   linked (providerId, accountId) → normal sign-in
+            //   not linked → NEVER merged into the account that happens to
+            //     hold the same e-mail, and no user is created. The identity
+            //     is parked and the browser is sent to /register to pick a
+            //     username / e-mail / password like everybody else (see
+            //     handleSocialCallback + server/api/auth/[...all].ts).
+            //
+            // `accountLinking.disableImplicitLinking` (below) is what stops
+            // the by-e-mail merge: better-auth resolves an OAuth user by
+            // (providerId, accountId) and, failing that, BY E--MAIL.
+            getUserInfo: async (tokens) => {
+              const res = await github({
+                clientId: githubId,
+                clientSecret: githubSecret,
+              }).getUserInfo(tokens);
+              const id = res?.user?.id;
+              if (id == null) return res;
+              const githubIdNum = String(id);
+              const linked = await sqlGet<{ id: string }>(
+                'SELECT id FROM "account" WHERE "providerId" = \'github\' AND "accountId" = $1 LIMIT 1',
+                [githubIdNum],
+              );
+              if (!linked) {
+                const token = await parkIdentity(
+                  "github",
+                  githubIdNum,
+                  res?.user?.name ?? "github",
+                );
+                // Hand the token to the forwarding layer, which is running
+                // this very call inside withOAuthState(…).
+                const state = currentOAuthState();
+                if (state) parkTokenByState(state, token);
+              }
+              return res;
+            },
           },
         }
       : {}),
     ...(wechatAppId && wechatAppSecret
-      ? { wechat: { clientId: wechatAppId, clientSecret: wechatAppSecret } }
+      ? {
+          wechat: {
+            clientId: wechatAppId,
+            clientSecret: wechatAppSecret,
+            // Same rule as GitHub: identity is the WeChat account id, and an
+            // unlinked identity is parked for the normal sign-up page instead
+            // of creating a user. WeChat reports no e-mail at all, so nothing
+            // here ever touches the site's e-mail accounts.
+            getUserInfo: async (tokens) => {
+              const res = await wechat({
+                clientId: wechatAppId,
+                clientSecret: wechatAppSecret,
+              }).getUserInfo(tokens);
+              const id = res?.user?.id;
+              if (id == null) return res;
+              const linked = await sqlGet<{ id: string }>(
+                'SELECT id FROM "account" WHERE "providerId" = \'wechat\' AND "accountId" = $1 LIMIT 1',
+                [String(id)],
+              );
+              if (!linked)
+                await parkIdentity(
+                  "wechat",
+                  String(id),
+                  res?.user?.name ?? "wechat",
+                );
+              return res;
+            },
+          },
+        }
       : {}),
   },
-  // Account linking — lets a user sign in via several providers tied to one
-  // account record. `trustedProviders` lets GitHub/WeChat auto-link to an
-  // existing user by shared email without a confirmation step; WeChat returns
-  // NO email (identity is the per-app openid / cross-app unionid), so
-  // `allowDifferentEmails` must be true to accept an email-less profile.
-  accountLinking: {
-    enabled: true,
-    trustedProviders: ["github", "wechat"],
-    allowDifferentEmails: true,
+  // Account linking. NOTE the nesting: better-auth reads these under
+  // `account.accountLinking` — a top-level `accountLinking` key is silently
+  // ignored (which is how by-e-mail merging stayed on here for so long).
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["github", "wechat"],
+      // WeChat returns NO e-mail (identity is the per-app openid / cross-app
+      // unionid), so an e-mail-less profile must be accepted.
+      allowDifferentEmails: true,
+      // An e-mail is NOT an identity: a GitHub account that was never linked
+      // here must not be merged into whichever local user holds the same
+      // address. With this on, better-auth resolves a social sign-in by
+      // (providerId, accountId) ONLY; an unlinked identity is refused with
+      // "account_not_linked", which the GitHub callback turns into the normal
+      // sign-up flow (see handleSocialCallback).
+      disableImplicitLinking: true,
+    },
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
@@ -178,6 +370,7 @@ export const auth = betterAuth({
       },
     }),
     passkeyPlugin(),
+    identityPlugin(),
   ],
   // We deliberately do not run an email-verification loop. To keep the trust
   // model consistent and unblock email-gated Better Auth features (notably the

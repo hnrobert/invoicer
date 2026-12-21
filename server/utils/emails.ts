@@ -56,6 +56,26 @@ export async function primaryForLogin(email: string): Promise<string | null> {
   return user?.email ?? null;
 }
 
+/**
+ * Resolve a sign-in identifier typed into the combined sign-in / sign-up
+ * field. Anything without "@" is treated as a USERNAME and mapped to that
+ * account's primary e-mail, so better-auth's e-mail+password endpoint accepts
+ * it. Returns null for e-mail-shaped input (handled by primaryForLogin) and
+ * for unknown usernames — better-auth then answers with its normal
+ * invalid-credentials error, and nothing about which usernames exist leaks.
+ */
+export async function primaryForLoginIdentifier(
+  identifier: string,
+): Promise<string | null> {
+  const id = norm(identifier);
+  if (!id || id.includes("@")) return null;
+  const user = await sqlGet<{ email: string }>(
+    'SELECT email FROM "user" WHERE lower(name) = $1 LIMIT 1',
+    [id],
+  );
+  return user?.email ?? null;
+}
+
 /** All of a user's emails: the primary first, then secondaries (oldest first). */
 export async function listEmails(userId: string): Promise<AccountEmail[]> {
   const user = await sqlGet<{ email: string }>(

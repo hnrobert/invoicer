@@ -47,6 +47,7 @@
       nameLabel: "用户名",
       namePlaceholder: "your-name",
       nameHint: "仅限大小写字母、数字、- 和 _，1-39 个字符。",
+      githubLinked: "GitHub 已验证。完成下面的注册后，这个 GitHub 账号会绑定到新账号。邮箱请填你自己的，我们不会读取 GitHub 上的邮箱。",
       nameInvalid: "用户名仅可包含大小写字母、数字、- 和 _",
       emailLabel: "邮箱",
       passwordLabel: "密码",
@@ -73,6 +74,15 @@
       wechat: "使用微信登录",
       failed: "登录失败",
       notLinked: "该登录方式已绑定到其他账号。请先用原账号登录，再到「账号设置」中连接该登录方式以完成合并。",
+    },
+    // ── 登录 / 注册合一 ────────────────────────────────────────
+    combined: {
+      desc: "输入用户名或邮箱。已有账号直接登录，没有的话现场注册。",
+      identifierLabel: "用户名或邮箱",
+      identifierPh: "用户名 / you{'@'}example.com",
+      checking: "正在查找账号…",
+      newHint: "还没有账号——填写下面几项即可创建并登录。",
+      createAndSignIn: "创建账号并登录",
     },
   },
 
