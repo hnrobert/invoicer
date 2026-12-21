@@ -28,6 +28,8 @@ const errorMessage = computed(() => {
   const code = errorCode.value;
   if (code === "account_not_linked") return t("oauthCallback.errors.notLinked");
   if (code === "state_mismatch") return t("oauthCallback.errors.stateMismatch");
+  if (code === "email_not_found")
+    return t("oauthCallback.errors.emailNotFound");
   if (code === "invalid_code" || code === "expired_token")
     return t("oauthCallback.errors.expired");
   if (code === "access_denied" || code === "user_cancelled")
@@ -85,12 +87,7 @@ onMounted(async () => {
         <Icon spec="ShieldAlert" :size="28" class="text-muted-foreground" />
         <h1 class="text-base font-semibold">{{ t("oauthCallback.failed") }}</h1>
         <p class="text-sm text-muted-foreground">{{ errorMessage }}</p>
-        <p
-          v-if="errorCode === 'account_not_linked'"
-          class="text-xs text-muted-foreground"
-        >
-          {{ t("oauthCallback.notLinkedHint") }}
-        </p>
+
         <div class="mt-2 flex gap-2">
           <Button variant="outline" size="sm" @click="navigateTo('/login')">
             <Icon spec="LogIn" :size="14" />

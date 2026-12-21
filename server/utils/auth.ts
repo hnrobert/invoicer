@@ -161,8 +161,9 @@ export function takeParkedToken(state: string): string | null {
 /**
  * A social OAuth callback (GitHub / WeChat), as served by this site.
  * better-auth keys the sign-in on the provider account id only; when that
- * account is not linked here it answers "account_not_linked" (implicit
- * by-e-mail linking is disabled) with a redirect to its /error page. That hop
+ * account is not linked here it refuses with a redirect to its /error page —
+ * "account_not_linked" when a local user already holds that e-mail,
+ * "signup_disabled" otherwise. That hop
  * is rewritten into the normal sign-up page, carrying the token of the
  * identity parked during THIS callback (the OAuth state cookie identifies it
  * — see withOAuthState). A linked account never gets here: it is signed in.
@@ -173,10 +174,14 @@ export async function handleSocialCallback(
 ): Promise<Response> {
   const res = await withOAuthState(state, () => auth.handler(req));
   const loc = res.headers.get("location") ?? "";
+  // account_not_linked → the e-mail is already a local user's (implicit
+  // linking is off); signup_disabled → no local user holds it. Both mean
+  // "this social identity has no account here".
   const isRefused =
     res.status >= 300 &&
     res.status < 400 &&
-    loc.includes("error=account_not_linked");
+    (loc.includes("error=account_not_linked") ||
+      loc.includes("error=signup_disabled"));
   if (!isRefused) return res;
   const token = takeParkedToken(state);
   if (!token) return res;
@@ -228,6 +233,13 @@ export const auth = betterAuth({
             clientId: githubId,
             clientSecret: githubSecret,
             scope: ["user:email"],
+            // Blocks better-auth's "nobody holds this e-mail → create a user"
+            // branch. The other branch (e-mail already held by a local user)
+            // is blocked by accountLinking.disableImplicitLinking below. BOTH
+            // are needed: they guard different branches of handleOAuthUserInfo,
+            // and a provider with neither lets a first-time social sign-in
+            // create an account without the sign-up form.
+            disableSignUp: true,
             // GitHub sign-in keys ONLY on the GitHub account id. The e-mail
             // GitHub reports is never read for identity: one person may own
             // several GitHub accounts sharing an address, and each GitHub
