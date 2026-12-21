@@ -67,7 +67,14 @@ export default defineEventHandler(async (event) => {
       event.method === "GET" &&
       (path === "/callback/github" || path === "/callback/wechat")
     ) {
-      const state = getCookie(event, "better-auth.state") ?? "";
+      // The OAuth state travels in the callback's QUERY (?state=…) — the
+      // very value GitHub/WeChat echo back and better-auth validates against
+      // its signed cookie. Read it from the URL: no signature format to
+      // mirror, nothing internal to depend on. (Reading the cookie raw does
+      // NOT work — it is "<state>.<signature>", which never matches the key
+      // the identity was parked under.) An invalid/tampered state simply
+      // finds no parked token and better-auth's own error redirect stands.
+      const state = getQuery(event).state?.toString() ?? "";
       return handleSocialCallback(state, req);
     }
     return auth.handler(req);

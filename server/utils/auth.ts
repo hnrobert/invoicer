@@ -184,6 +184,9 @@ export async function handleSocialCallback(
       loc.includes("error=signup_disabled"));
   if (!isRefused) return res;
   const token = takeParkedToken(state);
+  console.log(
+    `[auth:social] refused sign-up → state ${state ? state.slice(0, 8) + "…" : "(empty)"} | parked token ${token ? "found" : "NOT found"}`,
+  );
   if (!token) return res;
   const headers = new Headers(res.headers);
   headers.set("location", `/register?gh=${encodeURIComponent(token)}`);
