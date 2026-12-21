@@ -25,7 +25,7 @@
 
   // ── footer ─────────────────────────────────────────────────────
   footer: {
-    note: "PDF / image only · amount taken from the tax-inclusive total",
+    note: "",
   },
 
   // ── account (login / register) ─────────────────────────────────
