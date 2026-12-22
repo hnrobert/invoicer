@@ -4,59 +4,36 @@ import { isValidUsername, USERNAME_MAX } from "#shared/username";
 
 definePageMeta({ layout: "auth", middleware: "guest" });
 
-// Combined sign-in / sign-up. ONE field takes a username or an e-mail; the
-// lookup endpoint says whether an account exists, and the form unfolds into
-// either the password step or the full registration — nobody has to know in
-// advance whether they have an account.
+// Combined sign-in / sign-up. ONE field takes a username or an e-mail.
+// Nothing is validated while typing: pressing the button looks the
+// identifier up and unfolds the form — the password step for an existing
+// account, the registration fields for a new one. A second press submits.
 const { t } = useI18n();
 const route = useRoute();
 const { signInEmail, signUpEmail, signInSocial, loginWithPasskey } = useAuth();
 const { list: providerList } = useOAuthProviders();
 
-type Mode = "idle" | "known" | "new";
+type Mode = "start" | "known" | "new";
 const identifier = ref("");
-/** Only asked when registering with a username (a username is not an address). */
-const email = ref("");
-/** Username, asked when registering. */
+/** Shown only after the button has been pressed at least once. */
+const showPassword = ref(false);
 const username = ref("");
+const email = ref("");
 const password = ref("");
 const confirmPassword = ref("");
-const mode = ref<Mode>("idle");
-const checking = ref(false);
-const loading = ref(false);
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const mode = ref<Mode>("start");
+const busy = ref(false);
+/** One line under the form, set when a press fails — cleared on next press. */
+const error = ref("");
 
 const isEmail = computed(() => identifier.value.includes("@"));
-/** Registering: e-mail and username are both separate required fields. */
 const needsEmail = computed(() => mode.value === "new" && !isEmail.value);
-const needsName = computed(() => mode.value === "new");
-/** The address an account is created under. */
-const newAccountEmail = computed(() =>
-  isEmail.value ? identifier.value.trim() : email.value.trim(),
-);
-/** The username an account is created under — always typed, never derived
- *  from the e-mail (the derived form could be too short / empty / start with
- *  a digit, and the user could not tell why sign-up was refused). */
-const signUpName = computed(() => username.value.trim());
-const usernameProblem = computed(() => {
-  if (!needsName.value || !username.value) return "";
-  return isValidUsername(username.value.trim())
-    ? ""
-    : t("auth.register.nameInvalid");
-});
+/** The password <Input>. A template ref on a component yields its instance,
+ *  not the element — reach the native <input> through $el to focus it. */
+const passwordRef = ref<{ $el?: HTMLInputElement } | null>(null);
 
-const canSubmit = computed(() => {
-  if (!identifier.value.trim() || loading.value) return false;
-  if (mode.value === "new")
-    return (
-      isValidUsername(signUpName.value) &&
-      password.value.length >= 8 &&
-      password.value === confirmPassword.value &&
-      (!needsEmail.value || EMAIL_RE.test(email.value.trim()))
-    );
-  return password.value.length > 0;
-});
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_MIN = 8;
 
 function redirectTarget(): string {
   const r = route.query.redirect;
@@ -64,66 +41,94 @@ function redirectTarget(): string {
 }
 
 /** Ask the server whether this identifier has an account. */
-async function resolve() {
-  const q = identifier.value.trim();
-  if (!q) return;
-  checking.value = true;
+async function lookup(q: string): Promise<"known" | "new" | "error"> {
   try {
     const r = await $fetch<{ exists: boolean }>("/api/auth/identity/lookup", {
       query: { q },
     });
-    mode.value = r.exists ? "known" : "new";
+    return r.exists ? "known" : "new";
   } catch {
-    mode.value = "idle"; // lookup unavailable — let the submit error speak
-  } finally {
-    checking.value = false;
+    return "error";
   }
 }
 
-// Re-resolve whenever the identifier changes (debounced), so the form
-// reflects what will happen before the user presses the button.
-let timer: ReturnType<typeof setTimeout> | null = null;
-watch(identifier, (v) => {
-  const was = v.trim();
-  mode.value = "idle";
-  if (timer) clearTimeout(timer);
-  if (!was) return;
-  // Look-up must accept ANY existing name — the sign-up rule (3+ chars,
-  // letter first) is not retroactive, and older accounts may not satisfy
-  // it. Restricting the look-up to the rule would lock them out.
-  const ready = isEmail.value ? EMAIL_RE.test(was) : true;
-  if (!ready) return;
-  timer = setTimeout(() => {
-    if (identifier.value.trim() === was) void resolve();
-  }, 350);
-});
-
 async function onSubmit() {
-  if (!canSubmit.value) return;
-  if (mode.value === "idle") {
-    // Not resolved yet (e.g. the user typed and pressed Enter at once).
-    await resolve();
-    if (mode.value === "idle") return;
+  if (busy.value) return;
+  error.value = "";
+  const id = identifier.value.trim();
+  if (!id) {
+    error.value = t("auth.combined.needIdentifier");
+    return;
   }
-  loading.value = true;
+
+  // Step 1 — first press: decide sign-in vs sign-up, then unfold the form.
+  if (!showPassword.value) {
+    busy.value = true;
+    try {
+      const found = await lookup(id);
+      if (found === "error") {
+        error.value = t("auth.login.failed");
+        return;
+      }
+      mode.value = found;
+      showPassword.value = true;
+      // Two passwords are needed to register; the fields appear empty.
+      if (found === "new") {
+        password.value = "";
+        confirmPassword.value = "";
+      }
+    } finally {
+      busy.value = false;
+    }
+    // Focus only once the field is enabled — a disabled input cannot take focus.
+    await nextTick();
+    passwordRef.value?.$el?.focus();
+    return;
+  }
+
+  // Step 2 — second press: validate everything at once, then submit.
+  busy.value = true;
   try {
-    const id = identifier.value.trim();
     if (mode.value === "new") {
-      await signUpEmail(
-        signUpName.value,
-        newAccountEmail.value,
-        password.value,
-      );
+      if (!isValidUsername(username.value.trim())) {
+        error.value = t("auth.register.nameInvalid");
+        return;
+      }
+      const mail = isEmail.value ? id : email.value.trim();
+      if (!isEmail.value && !EMAIL_RE.test(mail)) {
+        error.value = t("auth.register.emailInvalid");
+        return;
+      }
+      if (password.value.length < PASSWORD_MIN) {
+        error.value = t("auth.register.passwordTooShort");
+        return;
+      }
+      if (password.value !== confirmPassword.value) {
+        error.value = t("auth.register.passwordMismatch");
+        return;
+      }
+      await signUpEmail(username.value.trim(), mail, password.value);
     } else {
+      if (!password.value) {
+        error.value = t("auth.login.needPassword");
+        return;
+      }
       await signInEmail(id, password.value);
     }
     await navigateTo(redirectTarget());
   } catch (e) {
-    toast.error(messageFromError(e, t("auth.login.failed")));
+    error.value = messageFromError(e, t("auth.login.failed"));
   } finally {
-    loading.value = false;
+    busy.value = false;
   }
 }
+
+// A different identifier means a different account — start over.
+watch(identifier, () => {
+  showPassword.value = false;
+  mode.value = "start";
+  error.value = "";
+});
 
 async function onOAuth(provider: ProviderId) {
   try {
@@ -162,83 +167,72 @@ async function onPasskey() {
             v-model="identifier"
             :placeholder="t('auth.combined.identifierPh')"
             autocomplete="username"
-            :disabled="loading"
-          />
-          <p v-if="checking" class="text-xs text-muted-foreground">
-            {{ t("auth.combined.checking") }}
-          </p>
-          <p v-else-if="mode === 'new'" class="text-xs text-muted-foreground">
-            {{ t("auth.combined.newHint") }}
-          </p>
-        </div>
-
-        <div v-if="needsName" class="flex flex-col gap-2">
-          <Label for="username">{{ t("auth.register.nameLabel") }}</Label>
-          <Input
-            id="username"
-            v-model="username"
-            :placeholder="t('auth.register.namePlaceholder')"
-            autocomplete="username"
-            :maxlength="USERNAME_MAX"
-            :disabled="loading"
-          />
-          <p class="text-xs text-muted-foreground">
-            {{ t("auth.register.nameHint") }}
-          </p>
-          <p v-if="usernameProblem" class="text-xs text-red-600">
-            {{ usernameProblem }}
-          </p>
-        </div>
-
-        <div v-if="needsEmail" class="flex flex-col gap-2">
-          <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
-          <Input
-            id="email"
-            v-model="email"
-            type="email"
-            placeholder="you@example.com"
-            autocomplete="email"
-            :disabled="loading"
+            :disabled="busy"
           />
         </div>
 
-        <div v-if="mode !== 'idle'" class="flex flex-col gap-2">
-          <Label for="password">{{
-            mode === "new"
-              ? t("auth.register.passwordLabel")
-              : t("auth.login.passwordLabel")
-          }}</Label>
-          <Input
-            id="password"
-            v-model="password"
-            type="password"
-            placeholder="••••••••"
-            :autocomplete="mode === 'new' ? 'new-password' : 'current-password'"
-            :disabled="loading"
-          />
-        </div>
+        <template v-if="showPassword">
+          <div v-if="mode === 'new'" class="flex flex-col gap-2">
+            <Label for="username">{{ t("auth.register.nameLabel") }}</Label>
+            <Input
+              id="username"
+              v-model="username"
+              :placeholder="t('auth.register.namePlaceholder')"
+              autocomplete="username"
+              :maxlength="USERNAME_MAX"
+              :disabled="busy"
+            />
+          </div>
 
-        <div v-if="mode === 'new'" class="flex flex-col gap-2">
-          <Label for="confirm">{{ t("auth.register.confirmLabel") }}</Label>
-          <Input
-            id="confirm"
-            v-model="confirmPassword"
-            type="password"
-            placeholder="••••••••"
-            autocomplete="new-password"
-            :disabled="loading"
-          />
-          <p
-            v-if="confirmPassword && password !== confirmPassword"
-            class="text-xs text-red-600"
-          >
-            {{ t("auth.register.passwordMismatch") }}
-          </p>
-        </div>
+          <div v-if="needsEmail" class="flex flex-col gap-2">
+            <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
+            <Input
+              id="email"
+              v-model="email"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+              :disabled="busy"
+            />
+          </div>
 
-        <Button type="submit" :disabled="!canSubmit" class="mt-1">
+          <div class="flex flex-col gap-2">
+            <Label for="password">{{
+              mode === "new"
+                ? t("auth.register.passwordLabel")
+                : t("auth.login.passwordLabel")
+            }}</Label>
+            <Input
+              id="password"
+              ref="passwordRef"
+              v-model="password"
+              type="password"
+              placeholder="••••••••"
+              :autocomplete="
+                mode === 'new' ? 'new-password' : 'current-password'
+              "
+              :disabled="busy"
+            />
+          </div>
+
+          <div v-if="mode === 'new'" class="flex flex-col gap-2">
+            <Label for="confirm">{{ t("auth.register.confirmLabel") }}</Label>
+            <Input
+              id="confirm"
+              v-model="confirmPassword"
+              type="password"
+              placeholder="••••••••"
+              autocomplete="new-password"
+              :disabled="busy"
+            />
+          </div>
+        </template>
+
+        <p v-if="error" class="text-xs text-red-600">{{ error }}</p>
+
+        <Button type="submit" class="mt-1">
           <Icon
-            v-if="loading || checking"
+            v-if="busy"
             spec="LoaderCircle"
             :size="16"
             class="animate-spin"

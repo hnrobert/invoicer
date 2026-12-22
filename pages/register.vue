@@ -107,9 +107,6 @@ async function onOAuth(provider: ProviderId) {
             required
             :disabled="loading"
           />
-          <p class="text-xs text-muted-foreground">
-            {{ t("auth.register.nameHint") }}
-          </p>
         </div>
         <div class="flex flex-col gap-2">
           <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
