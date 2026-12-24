@@ -49,19 +49,17 @@ const testTo = ref("");
 
 const providers = ["smtp", "post"] as const;
 
-/** Effective FieldMap for a config: stored postFieldMap wins, else the legacy preset migration. */
+/** Effective FieldMap for a config: stored postFieldMap wins, else the preset. */
 function effectiveFieldMap(c: MailConfigClient): FieldMap {
   const raw = c.postFieldMap?.trim();
   if (raw) {
     try {
       return JSON.parse(raw) as FieldMap;
     } catch {
-      // fall through to preset migration
+      // fall through to the preset
     }
   }
-  return c.postSchema === "powerautomate"
-    ? PRESETS.custom_example
-    : PRESETS.smtogo;
+  return c.postSchema === "generic" ? PRESETS.generic : PRESETS.smtogo;
 }
 
 /**
@@ -207,10 +205,7 @@ async function save() {
       maxLenSubject: Number(maxLenSubject.value),
       maxLenBody: Number(maxLenBody.value),
       postUrl: postUrl.value.trim(),
-      // Legacy discriminator, kept empty: the Payload interface editor above
-      // always writes the authoritative postFieldMap, so the server never
-      // needs the send-time legacy migration this field once fed.
-      postSchema: "",
+      postSchema: lastConfig.value?.postSchema ?? "smtogo",
       postFieldMap: JSON.stringify(fieldMap.value),
     };
     if (senderPassword.value) body.senderPassword = senderPassword.value;

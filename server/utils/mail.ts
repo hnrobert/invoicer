@@ -127,11 +127,9 @@ function validate(c: MailConfig, input: SendMailInput): void {
 
 /**
  * Resolve the effective email-poster FieldMap for a config. The stored
- * `post_field_map` JSON is authoritative when present; otherwise migrate from
- * the legacy `post_schema` discriminator ('powerautomate' → custom_example,
- * i.e. {email, subject, content}; otherwise smtogo's {from, to, subject, html}).
- * Malformed JSON falls back to the migration path so a corrupt row never
- * blocks sending.
+ * `post_field_map` JSON is authoritative when present; otherwise the
+ * `post_schema` name picks a preset. Malformed JSON falls back to the preset
+ * path so a corrupt row never blocks sending.
  */
 function resolveFieldMapFromConfig(c: MailConfig): FieldMap {
   const raw = c.postFieldMap?.trim();
@@ -139,21 +137,18 @@ function resolveFieldMapFromConfig(c: MailConfig): FieldMap {
     try {
       return JSON.parse(raw) as FieldMap;
     } catch {
-      // fall through to legacy migration
+      // fall through to the preset
     }
   }
-  // Legacy values: 'powerautomate' → custom_example; anything unrecognized
-  // falls back to smtogo (email-poster's own default preset).
-  if (c.postSchema === "powerautomate") return PRESETS.custom_example;
+  // Anything unrecognized falls back to smtogo (email-poster's own default).
   if (c.postSchema === "generic") return PRESETS.generic;
-  if (c.postSchema === "custom_example") return PRESETS.custom_example;
   return PRESETS.smtogo;
 }
 
 /**
  * Send via an HTTP POST webhook through email-poster. The field map is fully
- * editable from the settings page's visual editor; the two legacy shapes
- * (smtogo / Custom Example) are the presets / migration defaults.
+ * editable from the settings page's visual editor; smtogo / generic are the
+ * presets used when no map is stored.
  */
 async function sendViaPost(
   c: MailConfig,

@@ -17,15 +17,9 @@ const clampInt = (
 };
 
 const PROVIDERS = ["smtp", "post"] as const;
-// email-poster preset names + the legacy powerautomate alias (migrates to
-// custom_example at send time). '' is allowed — the stored postFieldMap is
-// authoritative and the legacy fallback then defaults to smtogo.
-const SCHEMAS = [
-  "smtogo",
-  "generic",
-  "custom_example",
-  "powerautomate",
-] as const;
+// email-poster preset names a config may store. '' is allowed — the stored
+// postFieldMap is authoritative and the preset fallback then defaults to smtogo.
+const SCHEMAS = ["smtogo", "generic"] as const;
 
 /** Persist the site mail configuration (superadmin action — caller-checked). */
 export async function saveMailConfigFromClient(body: Record<string, unknown>) {
