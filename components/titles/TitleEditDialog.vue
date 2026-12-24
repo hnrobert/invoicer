@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InvoiceTitlePublic } from "#shared/types";
+import { parseInvoiceTitle, filledCount } from "~/lib/invoiceTitle";
 
 /**
  * The unified invoice-title editor dialog — the single template used for BOTH
@@ -56,6 +57,25 @@ function submit() {
   emit("save", { ...form.value });
 }
 
+// ── paste to fill ───────────────────────────────────────────────────
+// A pasted block of 开票信息 is parsed in the browser (lib/invoiceTitle —
+// no request) and spread over the fields. Only EMPTY fields are filled, so
+// something already typed by hand is never replaced; the pasted text itself
+// is kept out of the input it landed in.
+const pasteHint = ref("");
+function onPaste(e: ClipboardEvent) {
+  const text = e.clipboardData?.getData("text") ?? "";
+  if (!text.trim()) return;
+  const parsed = parseInvoiceTitle(text);
+  if (filledCount(parsed) === 0) return; // ordinary text: let it paste
+  e.preventDefault();
+  for (const key of Object.keys(form.value) as (keyof typeof parsed)[]) {
+    if (parsed[key] && !form.value[key].trim()) form.value[key] = parsed[key];
+  }
+  pasteHint.value = t("titles.pasted", { n: filledCount(parsed) });
+}
+watch(open, () => (pasteHint.value = ""));
+
 const FIELDS = [
   ["title", "titles.fieldTitle", "titles.fieldTitlePh"],
   ["taxId", "titles.fieldTax", "titles.fieldTaxPh"],
@@ -75,7 +95,11 @@ const FIELDS = [
         </DialogTitle>
         <DialogDescription>{{ t("titles.dialogDesc") }}</DialogDescription>
       </DialogHeader>
-      <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="submit">
+      <form
+        class="grid gap-3 sm:grid-cols-2"
+        @submit.prevent="submit"
+        @paste="onPaste"
+      >
         <div
           v-for="[key, label, ph] in FIELDS"
           :key="key"
@@ -84,6 +108,13 @@ const FIELDS = [
           <Label>{{ t(label) }}</Label>
           <Input v-model="form[key]" :placeholder="t(ph)" class="text-sm" />
         </div>
+        <p
+          v-if="pasteHint"
+          class="col-span-full -mt-1 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400"
+        >
+          <Icon spec="Check" :size="13" />
+          {{ pasteHint }}
+        </p>
         <DialogFooter class="col-span-full mt-1 flex-row gap-2">
           <Button
             type="button"
