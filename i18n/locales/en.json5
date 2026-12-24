@@ -332,7 +332,7 @@
       expired: "The authorization is expired or invalid — please retry.",
       denied: "Authorization was denied at the provider.",
       generic: "Sign-in did not complete — please retry.",
-      emailNotFound: "This GitHub account has no public e-mail — sign up with an e-mail instead.",
+      emailNotFound: "Could not finish signing in — sign up with an e-mail instead.",
     },
   },
 

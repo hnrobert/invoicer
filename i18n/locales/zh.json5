@@ -330,7 +330,7 @@
       expired: "授权已过期或无效，请重试。",
       denied: "你已在第三方处拒绝授权。",
       generic: "登录未完成，请重试。",
-      emailNotFound: "该 GitHub 账号未公开邮箱，请改用邮箱注册。",
+      emailNotFound: "无法完成登录，请改用邮箱注册。",
     },
   },
 

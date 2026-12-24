@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { betterAuth } from "better-auth";
-import { github, wechat } from "better-auth/social-providers";
+import { wechat } from "better-auth/social-providers";
 import { organization } from "better-auth/plugins";
 import {
   adminAc,
@@ -72,6 +72,40 @@ export async function sqlRun(
   } catch (e) {
     console.error(`[auth:db] ${sql.slice(0, 60)} →`, e);
     throw e;
+  }
+}
+
+/**
+ * The public GitHub profile — GET /user only, with no `user:email` scope, so
+ * the e-mail endpoints are never touched. Only the account id (identity) and
+ * the display name / avatar are read.
+ */
+async function githubProfile(tokens: {
+  accessToken?: string;
+}): Promise<{ id: string; name: string; image?: string } | null> {
+  const token = tokens.accessToken;
+  if (!token) return null;
+  try {
+    const r = await fetch("https://api.github.com/user", {
+      headers: { Authorization: `Bearer ${token}`, "User-Agent": "invoicer" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return null;
+    const u = (await r.json()) as {
+      id?: number | string;
+      name?: string | null;
+      login?: string;
+      avatar_url?: string;
+    };
+    if (u.id == null) return null;
+    return {
+      id: String(u.id),
+      name: u.name || u.login || "github",
+      image: u.avatar_url || undefined,
+    };
+  } catch (e) {
+    console.error("[auth:github] profile fetch failed", e);
+    return null;
   }
 }
 
@@ -235,7 +269,13 @@ export const auth = betterAuth({
           github: {
             clientId: githubId,
             clientSecret: githubSecret,
-            scope: ["user:email"],
+            // Do not ask for the e-mail address: identity is the account id
+            // and the user types their own e-mail on the sign-up form.
+            // better-auth's github provider always STARTS from the default
+            // `["read:user", "user:email"]` and merely APPENDS `scope` to it,
+            // so the default has to be switched off explicitly.
+            disableDefaultScope: true,
+            scope: ["read:user"],
             // Blocks better-auth's "nobody holds this e-mail → create a user"
             // branch. The other branch (e-mail already held by a local user)
             // is blocked by accountLinking.disableImplicitLinking below. BOTH
@@ -243,30 +283,26 @@ export const auth = betterAuth({
             // and a provider with neither lets a first-time social sign-in
             // create an account without the sign-up form.
             disableSignUp: true,
-            // GitHub sign-in keys ONLY on the GitHub account id. The e-mail
-            // GitHub reports is never read for identity: one person may own
-            // several GitHub accounts sharing an address, and each GitHub
-            // account is a separate login here. Never mixed with the site's
-            // own e-mail accounts.
+            // GitHub sign-in keys ONLY on the GitHub account id. We do NOT
+            // ask for the `user:email` scope and never read the address:
+            // identity is the account id, and the user types their own
+            // e-mail on the sign-up form. One person may own several GitHub
+            // accounts; each is a separate login here.
             //
             //   linked (providerId, accountId) → normal sign-in
-            //   not linked → NEVER merged into the account that happens to
-            //     hold the same e-mail, and no user is created. The identity
-            //     is parked and the browser is sent to /register to pick a
-            //     username / e-mail / password like everybody else (see
-            //     handleSocialCallback + server/api/auth/[...all].ts).
+            //   not linked → NEVER merged into another account and no user is
+            //     created. The identity is parked and the browser is sent to
+            //     /register (see handleSocialCallback + api/auth/[...all].ts).
             //
-            // `accountLinking.disableImplicitLinking` (below) is what stops
-            // the by-e-mail merge: better-auth resolves an OAuth user by
-            // (providerId, accountId) and, failing that, BY E--MAIL.
+            // better-auth REQUIRES a non-empty `user.email` (it redirects with
+            // email_not_found otherwise), so hand it a synthetic address
+            // derived from the id — the same thing its own WeChat provider
+            // does (`<openid>@wechat.invalid`). It cannot collide with a real
+            // account, and the by-e-mail merge is disabled anyway.
             getUserInfo: async (tokens) => {
-              const res = await github({
-                clientId: githubId,
-                clientSecret: githubSecret,
-              }).getUserInfo(tokens);
-              const id = res?.user?.id;
-              if (id == null) return res;
-              const githubIdNum = String(id);
+              const profile = await githubProfile(tokens);
+              if (!profile) return null;
+              const githubIdNum = profile.id;
               const linked = await sqlGet<{ id: string }>(
                 'SELECT id FROM "account" WHERE "providerId" = \'github\' AND "accountId" = $1 LIMIT 1',
                 [githubIdNum],
@@ -275,14 +311,23 @@ export const auth = betterAuth({
                 const token = await parkIdentity(
                   "github",
                   githubIdNum,
-                  res?.user?.name ?? "github",
+                  profile.name ?? "github",
                 );
                 // Hand the token to the forwarding layer, which is running
                 // this very call inside withOAuthState(…).
                 const state = currentOAuthState();
                 if (state) parkTokenByState(state, token);
               }
-              return res;
+              return {
+                user: {
+                  id: githubIdNum,
+                  name: profile.name ?? "github",
+                  email: `${githubIdNum}@github.invalid`,
+                  emailVerified: false,
+                  image: profile.image,
+                },
+                data: profile,
+              };
             },
           },
         }
