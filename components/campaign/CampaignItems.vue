@@ -312,6 +312,13 @@ function counted(i: InvoicePublic): number | null {
             class="text-xs text-muted-foreground/60 hover:text-muted-foreground"
             >+ {{ t("campaign.items.payer") }}</span
           >
+          <!-- the note (participants, what it was for…) — the full text on hover -->
+          <span
+            v-if="it.note"
+            class="max-w-80 truncate text-xs text-muted-foreground"
+            :title="it.note"
+            >{{ it.note }}</span
+          >
           <span
             v-for="miss in missingDocs(it)"
             :key="miss"
