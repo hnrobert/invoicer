@@ -95,61 +95,68 @@ const sumActual = computed(() => {
 });
 
 // ---------- expand + edit ----------
+/** One item's form values; the new-item form and the inline edit form each
+ * hold their own, so typing a new item never rewrites the row being edited. */
+interface ItemForm {
+  name: string;
+  groupId: number | "";
+  payer: string;
+  note: string;
+  quantity: string | number;
+  requireInvoice: boolean;
+  requireEvidence: boolean;
+}
+const blankForm = (): ItemForm => ({
+  name: "",
+  groupId: "",
+  payer: "",
+  note: "",
+  quantity: "",
+  requireInvoice: true,
+  requireEvidence: true,
+});
+const formOf = (it: ItemPublic): ItemForm => ({
+  name: it.name,
+  groupId: it.groupId ?? "",
+  payer: it.payer ?? "",
+  note: it.note ?? "",
+  requireInvoice: it.requireInvoice !== false,
+  requireEvidence: it.requireEvidence !== false,
+  quantity: it.quantity ?? "",
+});
+const payloadOf = (f: ItemForm): ItemCreateBody => ({
+  name: f.name,
+  groupId: f.groupId === "" ? null : Number(f.groupId),
+  payer: f.payer,
+  note: f.note,
+  requireInvoice: f.requireInvoice,
+  requireEvidence: f.requireEvidence,
+  quantity: f.quantity === "" || f.quantity == null ? null : Number(f.quantity),
+});
+
 const expanded = ref<number | null>(null);
+const form = reactive<ItemForm>(blankForm());
+const editForm = reactive<ItemForm>(blankForm());
 function toggle(id: number) {
   expanded.value = expanded.value === id ? null : id;
   if (expanded.value != null) {
     const it = props.items.find((x) => x.id === expanded.value);
-    if (it) fillForm(it);
+    if (it) Object.assign(editForm, formOf(it));
   }
 }
-/** draft form, shared by create + edit (editingId null = create). */
-const editingId = ref<number | null>(null);
-const form = reactive({
-  name: "",
-  groupId: "" as number | "",
-  payer: "",
-  note: "",
-  quantity: "" as string | number,
-  requireInvoice: true,
-  requireEvidence: true,
-});
-function fillForm(it: ItemPublic) {
-  editingId.value = it.id;
-  form.name = it.name;
-  form.groupId = it.groupId ?? "";
-  form.payer = it.payer ?? "";
-  form.note = it.note ?? "";
-  form.requireInvoice = it.requireInvoice !== false;
-  form.requireEvidence = it.requireEvidence !== false;
-  form.quantity = it.quantity ?? "";
-}
 function resetForm() {
-  editingId.value = null;
-  form.name = "";
-  form.groupId = "";
-  form.payer = "";
-  form.note = "";
-  form.requireInvoice = true;
-  form.requireEvidence = true;
-  form.quantity = "";
+  Object.assign(form, blankForm());
 }
 function submitForm() {
-  const payload: ItemCreateBody = {
-    name: form.name,
-    groupId: form.groupId === "" ? null : Number(form.groupId),
-    payer: form.payer,
-    note: form.note,
-    requireInvoice: form.requireInvoice,
-    requireEvidence: form.requireEvidence,
-    quantity:
-      form.quantity === "" || form.quantity == null
-        ? null
-        : Number(form.quantity),
-  };
-  if (editingId.value != null) emit("update", editingId.value, payload);
-  else emit("create", payload);
+  emit("create", payloadOf(form));
   resetForm();
+}
+/** Saving an edit leaves the row open with what was typed in it — the saved
+ * values — instead of blanking the form while it is still on screen. */
+function submitEdit() {
+  const id = expanded.value;
+  if (id == null) return;
+  emit("update", id, payloadOf(editForm));
 }
 function removeItem(it: ItemPublic) {
   if (!confirm(t("campaign.items.deleteConfirm", { name: it.name }))) return;
@@ -426,12 +433,12 @@ function counted(i: InvoicePublic): number | null {
             <div class="grid gap-2 sm:grid-cols-3">
               <label class="flex flex-col gap-1 text-xs">
                 {{ t("campaign.items.name") }}
-                <Input v-model="form.name" class="h-8 text-sm" />
+                <Input v-model="editForm.name" class="h-8 text-sm" />
               </label>
               <label class="flex w-24 flex-col gap-1 text-xs">
                 {{ t("campaign.items.qty") }}
                 <Input
-                  v-model="form.quantity"
+                  v-model="editForm.quantity"
                   class="h-8 text-sm"
                   inputmode="numeric"
                 />
@@ -439,7 +446,7 @@ function counted(i: InvoicePublic): number | null {
               <label class="flex flex-col gap-1 text-xs">
                 {{ t("campaign.items.channel") }}
                 <select
-                  v-model="form.groupId"
+                  v-model="editForm.groupId"
                   class="h-8 rounded-md border bg-background px-2 text-sm"
                 >
                   <option value="">—</option>
@@ -450,16 +457,16 @@ function counted(i: InvoicePublic): number | null {
               </label>
               <label class="flex flex-col gap-1 text-xs sm:col-span-2">
                 {{ t("campaign.items.payer") }}
-                <PayerSelect v-model="form.payer" :org-id="orgId" />
+                <PayerSelect v-model="editForm.payer" :org-id="orgId" />
               </label>
               <label class="flex flex-col gap-1 text-xs sm:col-span-3">
                 {{ t("campaign.items.note") }}
-                <Input v-model="form.note" class="h-8 text-sm" />
+                <Input v-model="editForm.note" class="h-8 text-sm" />
               </label>
               <div class="flex items-center gap-4 text-xs sm:col-span-3">
                 <label class="flex items-center gap-1.5">
                   <input
-                    v-model="form.requireInvoice"
+                    v-model="editForm.requireInvoice"
                     type="checkbox"
                     class="size-4 accent-(--color-primary)"
                   />
@@ -467,7 +474,7 @@ function counted(i: InvoicePublic): number | null {
                 </label>
                 <label class="flex items-center gap-1.5">
                   <input
-                    v-model="form.requireEvidence"
+                    v-model="editForm.requireEvidence"
                     type="checkbox"
                     class="size-4 accent-(--color-primary)"
                   />
@@ -478,17 +485,12 @@ function counted(i: InvoicePublic): number | null {
             <div class="mt-2 flex gap-2">
               <Button
                 size="sm"
-                :disabled="!form.name.trim()"
-                @click="submitForm"
+                :disabled="!editForm.name.trim()"
+                @click="submitEdit"
               >
                 {{ t("titles.save") }}
               </Button>
-              <Button
-                v-if="editingId != null"
-                size="sm"
-                variant="ghost"
-                @click="resetForm"
-              >
+              <Button size="sm" variant="ghost" @click="expanded = null">
                 {{ t("common.cancel") }}
               </Button>
               <Button

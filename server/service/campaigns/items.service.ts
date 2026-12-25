@@ -220,12 +220,20 @@ export async function updateItem(
     it.name = name;
   }
   if ("groupId" in (body ?? {})) it.groupId = body?.groupId ?? null;
-  if ("payer" in (body ?? {})) it.payer = (body?.payer ?? "").trim() || null;
-  if ("note" in (body ?? {})) it.note = (body?.note ?? "").trim() || null;
+  if ("payer" in (body ?? {}))
+    it.payer = (body?.payer ?? "").trim().slice(0, 40) || null;
+  if ("note" in (body ?? {}))
+    it.note = (body?.note ?? "").trim().slice(0, 200) || null;
   if ("requireInvoice" in (body ?? {}))
     it.requireInvoice = !!body?.requireInvoice;
   if ("requireEvidence" in (body ?? {}))
     it.requireEvidence = !!body?.requireEvidence;
+  // the same rule as on create: empty or not a number clears the quantity
+  if ("quantity" in (body ?? {}))
+    it.quantity =
+      body?.quantity == null || !Number.isFinite(Number(body.quantity))
+        ? null
+        : Math.trunc(Number(body.quantity));
   const res = await savedItem(it);
   logAudit({
     organizationId: campaign.organizationId,

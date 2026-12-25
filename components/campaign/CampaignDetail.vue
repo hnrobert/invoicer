@@ -639,7 +639,15 @@ const otherOrgs = computed(() =>
   organizations.value.filter((o) => o.id !== inv.organizationId.value),
 );
 
-async function loadSettings() {
+/**
+ * Seed the general settings form from the server, once. It must not run
+ * again while the page is open: re-seeding would silently throw away edits
+ * that have not been saved yet.
+ */
+let settingsSeeded = false;
+async function seedSettings() {
+  if (settingsSeeded) return;
+  settingsSeeded = true;
   try {
     const data = await $fetch<CampaignDetailResponse>(
       `/api/campaigns/${props.campaignId}`,
@@ -653,6 +661,9 @@ async function loadSettings() {
     // keep defaults
   }
   sdOrig.value = sdSnapshot();
+}
+/** Refresh the collaborators list only — the general form is left alone. */
+async function loadCollaborators() {
   try {
     const data = await $fetch<CollaboratorsResponse>(
       `/api/campaigns/${props.campaignId}/collaborators`,
@@ -763,6 +774,10 @@ async function saveSettings() {
         status: setStatus.value,
       },
     });
+    // searchable is stored off while the campaign is not public; keep the
+    // form showing what was stored, not a tick the server never received
+    setSearchable.value =
+      setVisibility.value === "public" && setSearchable.value;
     sdOrig.value = sdSnapshot();
     sdSavedFlash.value = true;
     setTimeout(() => (sdSavedFlash.value = false), 2000);
@@ -784,7 +799,7 @@ async function addCollaborator() {
     });
     collabEmail.value = "";
     toast.success(t("home.collab.added"));
-    await loadSettings();
+    await loadCollaborators();
   } catch (e) {
     toast.error((e as Error).message);
   } finally {
@@ -796,7 +811,7 @@ async function removeCollaborator(userId: string) {
     await $fetch(`/api/campaigns/${props.campaignId}/collaborators/${userId}`, {
       method: "DELETE",
     });
-    await loadSettings();
+    await loadCollaborators();
   } catch (e) {
     toast.error((e as Error).message);
   }
@@ -820,7 +835,10 @@ async function initiateTransfer() {
 watch(
   tab,
   (v) => {
-    if (v === "settings" && !collaborators.value.length) void loadSettings();
+    if (v === "settings") {
+      void seedSettings();
+      void loadCollaborators();
+    }
     if (v === "audit") void loadAudit();
   },
   // immediate: landing directly on ?tab=settings initialises tab without a

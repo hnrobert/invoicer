@@ -49,12 +49,18 @@ const { list: enabledList } = useOAuthProviders();
 const nameDraft = ref("");
 const phoneDraft = ref("");
 const idDraft = ref("");
+// Seeded once, when the session is first known. The user object is refreshed
+// again after the password or the primary e-mail is saved; re-seeding then
+// would wipe a name / phone / ID typed here but not saved yet.
+let profileSeeded = false;
 watch(
   user,
   (u) => {
-    nameDraft.value = u?.displayName ?? "";
-    phoneDraft.value = u?.phone ?? "";
-    idDraft.value = u?.chineseId ?? "";
+    if (!u || profileSeeded) return;
+    profileSeeded = true;
+    nameDraft.value = u.displayName ?? "";
+    phoneDraft.value = u.phone ?? "";
+    idDraft.value = u.chineseId ?? "";
   },
   { immediate: true },
 );
@@ -83,6 +89,9 @@ async function savePhone() {
       },
     });
     await refreshUser();
+    // show the stored values (trimmed by the server), which closes the
+    // unsaved-changes state
+    discardPhone();
     phoneSavedFlash.value = true;
     setTimeout(() => (phoneSavedFlash.value = false), 2000);
   } catch (e) {
