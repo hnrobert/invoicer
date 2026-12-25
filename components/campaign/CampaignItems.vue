@@ -14,6 +14,8 @@ const props = defineProps<{
   groups: { id: number; name: string }[];
   invoices: InvoicePublic[];
   canManage: boolean;
+  /** Owning organisation — where the payer is picked from; null if personal. */
+  orgId: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -446,9 +448,9 @@ function counted(i: InvoicePublic): number | null {
                   </option>
                 </select>
               </label>
-              <label class="flex flex-col gap-1 text-xs">
+              <label class="flex flex-col gap-1 text-xs sm:col-span-2">
                 {{ t("campaign.items.payer") }}
-                <Input v-model="form.payer" class="h-8 text-sm" />
+                <PayerSelect v-model="form.payer" :org-id="orgId" />
               </label>
               <label class="flex flex-col gap-1 text-xs sm:col-span-3">
                 {{ t("campaign.items.note") }}
@@ -536,9 +538,9 @@ function counted(i: InvoicePublic): number | null {
           </option>
         </select>
       </label>
-      <label class="flex w-28 flex-col gap-1 text-xs">
+      <label class="flex w-72 flex-col gap-1 text-xs">
         {{ t("campaign.items.payer") }}
-        <Input v-model="form.payer" class="h-8 text-sm" />
+        <PayerSelect v-model="form.payer" :org-id="orgId" />
       </label>
       <label class="flex min-w-40 flex-1 flex-col gap-1 text-xs">
         {{ t("campaign.items.note") }}

@@ -382,6 +382,10 @@
     notFound: "Campaign not found or not accessible.",
     settingsSaved: "Campaign settings saved",
     einvoice: "Digital-invoice structured file (XML / OFD) — fields parsed directly, no OCR.",
+    preview: "Preview",
+    previewOpen: "Open in new tab",
+    previewPrev: "Previous",
+    previewNext: "Next",
     viewSource: "View parsed source",
     tabs: {
       items: "Items",
@@ -399,6 +403,7 @@
       payer: "Payer",
       allGroups: "All",
       allPayers: "Everyone",
+      payerPick: "Pick a member",
       qty: "Qty",
       note: "Note",
       noInvoice: "No invoice",

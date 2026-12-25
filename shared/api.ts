@@ -408,6 +408,20 @@ export interface VisibilityResponse extends OkResponse {
   visibility: "public" | "private";
 }
 
+/** An organisation member, named the way a claim form should show them. */
+export interface OrgMemberName {
+  userId: string;
+  /** Username. */
+  name: string;
+  /** Display name when the account set one, else the username. */
+  displayName: string;
+}
+
+/** GET /api/orgs/:orgId/members */
+export interface OrgMembersResponse extends OkResponse {
+  members: OrgMemberName[];
+}
+
 /** GET /api/titles?scope=personal|site|org */
 export interface TitlesListResponse extends OkResponse {
   titles: InvoiceTitlePublic[];

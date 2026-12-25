@@ -380,6 +380,10 @@
     notFound: "活动不存在或无权访问。",
     settingsSaved: "活动设置已保存",
     einvoice: "数电票结构化文件（XML / OFD）——字段直接解析，无需 OCR。",
+    preview: "预览",
+    previewOpen: "新标签页打开",
+    previewPrev: "上一个",
+    previewNext: "下一个",
     viewSource: "查看解析原文",
     tabs: {
       items: "条目",
@@ -397,6 +401,7 @@
       payer: "垫付人",
       allGroups: "全部",
       allPayers: "所有人",
+      payerPick: "选择成员",
       qty: "数量",
       note: "备注",
       noInvoice: "待补票",

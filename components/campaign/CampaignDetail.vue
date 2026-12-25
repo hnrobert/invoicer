@@ -258,12 +258,43 @@ async function setInvoiceItem(invoiceIds: number[], itemId: number | null) {
 }
 
 // ---------- results ----------
-const expanded = ref<Set<number>>(new Set());
-function toggleExpand(id: number) {
-  const s = new Set(expanded.value);
-  s.has(id) ? s.delete(id) : s.add(id);
-  expanded.value = s;
+/** True for a file that has something to show: a PDF or an image. */
+function previewableFile(i: InvoicePublic): boolean {
+  return i.fileType === "pdf" || i.fileType === "image";
 }
+/** The file shown in the full-size preview (FilePreview); null = closed. */
+const previewId = ref<number | null>(null);
+/** The files the preview pages through, in table order. */
+const previewable = computed(() => filesShown.value.filter(previewableFile));
+
+// Hovering a file name shows the file beside it after a short pause, so
+// running the pointer down the list does not load every row.
+const peek = ref<{ id: number; left: number; top: number } | null>(null);
+const PEEK = { w: 416, h: 560 };
+let peekTimer: ReturnType<typeof setTimeout> | null = null;
+function peekAt(e: MouseEvent, i: InvoicePublic) {
+  peekClear();
+  if (!previewableFile(i)) return;
+  peekTimer = setTimeout(() => {
+    // under the cell, kept inside the window
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    peek.value = {
+      id: i.id,
+      left: Math.max(8, Math.min(r.left, window.innerWidth - PEEK.w - 16)),
+      top: Math.max(
+        8,
+        Math.min(r.bottom + 6, window.innerHeight - PEEK.h - 16),
+      ),
+    };
+  }, 300);
+}
+function peekClear() {
+  if (peekTimer) clearTimeout(peekTimer);
+  peekTimer = null;
+  peek.value = null;
+}
+onMounted(() => window.addEventListener("scroll", peekClear, true));
+onUnmounted(() => window.removeEventListener("scroll", peekClear, true));
 function fmtAmount(i: InvoicePublic): string {
   const amt = i.manualAmount ?? i.extractedAmount;
   return amt != null ? `¥${amt.toFixed(2)}` : t("common.dash");
@@ -968,6 +999,7 @@ async function loadAudit() {
         :groups="groups"
         :invoices="inv.invoices.value"
         :can-manage="canManage"
+        :org-id="inv.organizationId.value"
         @create="createItem"
         @update="updateItem"
         @remove="removeItem"
@@ -1173,11 +1205,15 @@ async function loadAudit() {
           <tbody>
             <template v-if="filesShown.length">
               <template v-for="i in filesShown" :key="i.id">
-                <tr
-                  class="cursor-pointer border-t hover:bg-accent/40"
-                  @click="toggleExpand(i.id)"
-                >
-                  <td class="max-w-55 truncate px-3 py-2" :title="i.filename">
+                <tr class="border-t hover:bg-accent/40">
+                  <!-- hover: a peek at the file; click: the full-size preview -->
+                  <td
+                    class="max-w-55 truncate px-3 py-2"
+                    :title="i.filename"
+                    @mouseenter="peekAt($event, i)"
+                    @mouseleave="peekClear"
+                    @click.stop="previewableFile(i) && (previewId = i.id)"
+                  >
                     <span
                       v-if="i.kind === 'receipt' || i.kind === 'quotation'"
                       class="mr-1 rounded-full border border-sky-500/40 px-2 py-px text-[11px] text-sky-700 dark:text-sky-400"
@@ -1303,6 +1339,16 @@ async function loadAudit() {
                   </td>
                   <td class="px-3 py-2 text-right" @click.stop>
                     <Button
+                      v-if="previewableFile(i)"
+                      variant="ghost"
+                      size="icon-sm"
+                      class="ml-1"
+                      :title="t('campaign.preview')"
+                      @click="previewId = i.id"
+                    >
+                      <Icon spec="Eye" :size="14" />
+                    </Button>
+                    <Button
                       v-if="submittable(i)"
                       variant="outline"
                       size="sm"
@@ -1336,39 +1382,6 @@ async function loadAudit() {
                     >
                       <Icon spec="Trash2" :size="14" />
                     </Button>
-                  </td>
-                </tr>
-                <tr v-if="expanded.has(i.id)">
-                  <td colspan="7" class="border-t bg-muted/20 p-3">
-                    <embed
-                      v-if="i.fileType === 'pdf'"
-                      :src="`/api/invoice/${i.id}/file`"
-                      type="application/pdf"
-                      class="h-120 w-full rounded border"
-                    />
-                    <img
-                      v-else-if="i.fileType === 'image'"
-                      :src="`/api/invoice/${i.id}/file`"
-                      class="mx-auto max-h-120 rounded border"
-                    />
-                    <!-- 数电票 structured files: no visual render — link the parsed source -->
-                    <div
-                      v-else
-                      class="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground"
-                    >
-                      <Icon
-                        spec="FileText"
-                        :size="24"
-                        class="text-muted-foreground"
-                      />
-                      <span>{{ t("campaign.einvoice") }}</span>
-                      <a
-                        :href="`/api/invoice/${i.id}/text`"
-                        target="_blank"
-                        class="underline underline-offset-2 hover:text-foreground"
-                        >{{ t("campaign.viewSource") }}</a
-                      >
-                    </div>
                   </td>
                 </tr>
               </template>
@@ -1829,5 +1842,26 @@ async function loadAudit() {
         </CardFooter>
       </Card>
     </div>
+    <!-- file preview: full-size dialog, and the hover peek (fixed, on top of the table) -->
+    <FilePreview v-model="previewId" :files="previewable" />
+    <Teleport to="body">
+      <div
+        v-if="peek"
+        class="pointer-events-none fixed z-40 overflow-hidden rounded-lg border bg-background shadow-xl"
+        :style="{
+          left: `${peek.left}px`,
+          top: `${peek.top}px`,
+          width: PEEK.w + 'px',
+          height: PEEK.h + 'px',
+        }"
+      >
+        <iframe
+          :key="peek.id"
+          :src="`/api/invoice/${peek.id}/file#toolbar=0&navpanes=0&view=FitH`"
+          class="h-full w-full border-0 bg-white"
+          :title="t('campaign.preview')"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>

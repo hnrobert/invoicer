@@ -4,14 +4,43 @@ import { OrgSetting } from "#server/entities/orgSetting.entity";
 import { CampaignTransfer } from "#server/entities/campaignTransfer.entity";
 import { Campaign } from "#server/entities/campaign.entity";
 import { getOrgRole } from "#server/utils/campaign";
-import { sqlGet } from "#server/utils/auth";
+import { sqlAll, sqlGet } from "#server/utils/auth";
 import type {
   OrgSignatureBody,
   OrgSignatureResponse,
+  OrgMembersResponse,
   OrgTransfersResponse,
   OrgVisibilityBody,
   VisibilityResponse,
 } from "#shared/api";
+
+/**
+ * The organisation's members with the name a claim form should carry: the
+ * display name the account set, else the username. Alphabetical by that name.
+ */
+export async function listOrgMembers(
+  orgId: string,
+): Promise<OrgMembersResponse> {
+  const rows = await sqlAll<{
+    userId: string;
+    name: string;
+    displayName: string | null;
+  }>(
+    'SELECT m."userId" AS "userId", u."name" AS "name", u."displayName" AS "displayName"' +
+      ' FROM member m JOIN "user" u ON u."id" = m."userId"' +
+      ' WHERE m."organizationId" = $1' +
+      ' ORDER BY COALESCE(NULLIF(u."displayName", \'\'), u."name"), u."name"',
+    [orgId],
+  );
+  return {
+    ok: true,
+    members: rows.map((r) => ({
+      userId: r.userId,
+      name: r.name,
+      displayName: r.displayName || r.name,
+    })),
+  };
+}
 
 /** Read an org's platform visibility (members only; defaults to public). */
 export async function getOrgVisibility(
