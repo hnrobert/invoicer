@@ -192,6 +192,15 @@ function statusLabel(s: string): string {
 function counted(i: InvoicePublic): number | null {
   return i.extractedAmount ?? i.manualAmount;
 }
+
+// ---------- file preview ----------
+/** Clicking an attached file opens it in the full-size preview; a PDF or an
+ * image only — a 数电票 (XML / OFD) file has nothing to show. */
+function previewableFile(i: InvoicePublic): boolean {
+  return i.fileType === "pdf" || i.fileType === "image";
+}
+const previewId = ref<number | null>(null);
+const previewFiles = computed(() => props.invoices.filter(previewableFile));
 </script>
 
 <template>
@@ -377,7 +386,18 @@ function counted(i: InvoicePublic): number | null {
                 :size="13"
                 class="text-muted-foreground"
               />
-              <span class="max-w-60 truncate" :title="r.filename">{{
+              <!-- click the file name to preview it -->
+              <button
+                v-if="previewableFile(r)"
+                type="button"
+                class="flex min-w-0 max-w-64 items-center gap-1 rounded text-left underline-offset-2 hover:text-foreground hover:underline"
+                :title="t('campaign.preview')"
+                @click="previewId = r.id"
+              >
+                <span class="truncate">{{ r.filename }}</span>
+                <Icon spec="Eye" :size="12" class="shrink-0 opacity-60" />
+              </button>
+              <span v-else class="max-w-60 truncate" :title="r.filename">{{
                 r.filename
               }}</span>
               <span
@@ -560,5 +580,7 @@ function counted(i: InvoicePublic): number | null {
         {{ t("campaign.items.new") }}
       </Button>
     </form>
+
+    <FilePreview v-model="previewId" :files="previewFiles" />
   </div>
 </template>
