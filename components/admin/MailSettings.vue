@@ -12,6 +12,25 @@ import { PRESETS, type FieldMap } from "email-poster/pure";
 
 const { t } = useI18n();
 
+/**
+ * The webhook kinds email-poster ships a payload shape for: the kind decides
+ * which fields are posted and under what names (its FieldMap). Anything the
+ * editor changed by hand shows as "custom". "none" is email-poster's name for
+ * no preset and is left out.
+ */
+const KINDS = [
+  "smtogo",
+  "generic",
+  "email_poster_send_email_simple",
+  "email_poster_send_email_full",
+] as const;
+type Kind = (typeof KINDS)[number];
+const sameMap = (a: FieldMap, b: FieldMap) =>
+  JSON.stringify(Object.entries(a).sort()) ===
+  JSON.stringify(Object.entries(b).sort());
+const kindOf = (m: FieldMap): Kind | "custom" =>
+  KINDS.find((k) => sameMap(m, PRESETS[k])) ?? "custom";
+
 const loading = ref(true);
 const saving = ref(false);
 const testing = ref(false);
@@ -59,8 +78,24 @@ function effectiveFieldMap(c: MailConfigClient): FieldMap {
       // fall through to the preset
     }
   }
-  return c.postSchema === "generic" ? PRESETS.generic : PRESETS.smtogo;
+  const preset = c.postSchema !== "none" && c.postSchema in PRESETS;
+  return preset ? { ...PRESETS[c.postSchema as Kind] } : { ...PRESETS.smtogo };
 }
+
+/** The selected webhook kind; picking one loads its preset into the editor. */
+const kind = computed<Kind | "custom">({
+  get: () => kindOf(fieldMap.value),
+  set: (k) => {
+    if (k !== "custom" && k in PRESETS) fieldMap.value = { ...PRESETS[k] };
+  },
+});
+/** What the active kind posts: each logical field and the key it is posted
+ *  under (`body → content`). The editor below shows the rest. */
+const kindFields = computed(() =>
+  Object.entries(fieldMap.value)
+    .map(([field, key]) => (field === key ? field : `${field} → ${key}`))
+    .join("   "),
+);
 
 /**
  * Schema library backed by the server: loads from the stored `postSchemas`
@@ -99,7 +134,13 @@ function makeSchemaStore(c: MailConfigClient): UseSchemaStoreResult {
 const lastConfig = ref<MailConfigClient | null>(null);
 
 function applyConfig(c: MailConfigClient | null) {
-  if (!c) return;
+  // nothing configured yet: the form starts on the default kind, and the
+  // baseline is taken all the same — or the save bar could never appear
+  if (!c) {
+    fieldMap.value = { ...PRESETS.smtogo };
+    originalSnapshot.value = formSnapshot();
+    return;
+  }
   lastConfig.value = c;
   provider.value = c.provider === "post" ? "post" : "smtp";
   smtpServer.value = c.smtpServer;
@@ -205,7 +246,8 @@ async function save() {
       maxLenSubject: Number(maxLenSubject.value),
       maxLenBody: Number(maxLenBody.value),
       postUrl: postUrl.value.trim(),
-      postSchema: lastConfig.value?.postSchema ?? "smtogo",
+      // the preset the editor content equals; '' once it was customised
+      postSchema: kind.value === "custom" ? "" : kind.value,
       postFieldMap: JSON.stringify(fieldMap.value),
     };
     if (senderPassword.value) body.senderPassword = senderPassword.value;
@@ -390,6 +432,28 @@ onMounted(load);
           <p class="text-sm text-muted-foreground">
             {{ t("settings.postDesc") }}
           </p>
+          <!-- what kind of webhook this is: decides the payload shape -->
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="flex w-72 flex-col gap-2">
+              <Label>{{ t("settings.postKindLabel") }}</Label>
+              <select
+                v-model="kind"
+                class="h-9 rounded-md border bg-background px-2 text-sm"
+              >
+                <option v-for="k in KINDS" :key="k" :value="k">
+                  {{ t(`settings.postKind.${k}`) }}
+                </option>
+                <option v-if="kind === 'custom'" value="custom">
+                  {{ t("settings.postKind.custom") }}
+                </option>
+              </select>
+            </label>
+            <p class="pb-2.5 font-mono text-xs text-muted-foreground">
+              {{ t("settings.postKindFields") }}
+              {{ kindFields }}
+            </p>
+          </div>
+
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="flex flex-col gap-2">
               <Label>{{ t("settings.postUrlLabel") }}</Label>

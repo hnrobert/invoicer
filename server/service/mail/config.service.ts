@@ -17,9 +17,16 @@ const clampInt = (
 };
 
 const PROVIDERS = ["smtp", "post"] as const;
-// email-poster preset names a config may store. '' is allowed — the stored
-// postFieldMap is authoritative and the preset fallback then defaults to smtogo.
-const SCHEMAS = ["smtogo", "generic"] as const;
+// email-poster preset names a config may store (the webhook kinds offered in
+// the settings page). '' is allowed — a map customised in the editor; the
+// stored postFieldMap is authoritative and the preset fallback then defaults
+// to smtogo.
+const SCHEMAS = [
+  "smtogo",
+  "generic",
+  "email_poster_send_email_simple",
+  "email_poster_send_email_full",
+] as const;
 
 /** Persist the site mail configuration (superadmin action — caller-checked). */
 export async function saveMailConfigFromClient(body: Record<string, unknown>) {
