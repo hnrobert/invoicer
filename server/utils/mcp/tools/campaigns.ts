@@ -7,6 +7,7 @@ import { campaignAccessFor, isOrgMember } from "#server/utils/campaign";
 import { createCampaign } from "#server/service/campaigns/create.service";
 import { listCampaignsFor } from "#server/service/campaigns/list.service";
 import { campaignDetail } from "#server/service/campaigns/detail.service";
+import { deleteCampaign } from "#server/service/campaigns/delete.service";
 import { updateCampaignSettings } from "#server/service/campaigns/settings.service";
 import { listOrgMembers } from "#server/service/orgs/org.service";
 import {
@@ -148,6 +149,28 @@ export function registerCampaignTools(server: McpServer): void {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
       return updateCampaignSettings(user, campaign, rights, body);
+    },
+  );
+
+  tool(
+    server,
+    "delete_campaign",
+    {
+      description:
+        "Delete a campaign for good, with every file, item and setting in it. Managers only. `confirm_name` must be the campaign's exact name (it comes back in get_campaign). Confirm with the user before calling this.",
+      inputSchema: {
+        campaign_id: id,
+        confirm_name: z
+          .string()
+          .min(1)
+          .describe("The campaign name, as confirmation"),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ campaign_id, confirm_name }) => {
+      const { user } = requireUser();
+      const { campaign, rights } = await campaignAccessFor(user, campaign_id);
+      return deleteCampaign(user, campaign, rights, confirm_name);
     },
   );
 

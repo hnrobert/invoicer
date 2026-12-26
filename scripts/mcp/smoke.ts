@@ -83,8 +83,9 @@ async function main(): Promise<void> {
     isErr(denied) && /Not signed in/.test(errText(denied)),
     "a tool before login explains how to sign in",
   );
+  // an unknown account, so repeated runs do not lock the real one
   const bad = await call(a.client, "login", {
-    identifier: USER,
+    identifier: `nobody-${Date.now()}`,
     password: "definitely-wrong",
   });
   check(
@@ -260,8 +261,25 @@ async function main(): Promise<void> {
       await call(a.client, "get_campaign", { campaign_id: cid }),
     );
     check(after.invoices.length === 0, "delete_file / delete_item");
-    console.log(
-      `     note: the empty campaign #${cid} stays (campaigns cannot be deleted through the API)`,
+    const wrongName = await call(a.client, "delete_campaign", {
+      campaign_id: cid,
+      confirm_name: "not the name",
+    });
+    check(
+      isErr(wrongName) && /name/.test(errText(wrongName)),
+      "delete_campaign refuses a wrong confirmation name",
+    );
+    const gone = await data(
+      await call(a.client, "delete_campaign", {
+        campaign_id: cid,
+        confirm_name: detail.name,
+      }),
+    );
+    check(gone.ok === true, "delete_campaign");
+    const missing = await call(a.client, "get_campaign", { campaign_id: cid });
+    check(
+      isErr(missing) && /404/.test(errText(missing)),
+      "a deleted campaign is gone",
     );
   }
 

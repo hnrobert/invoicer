@@ -403,6 +403,13 @@
     notFound: "Campaign not found or not accessible.",
     settingsSaved: "Campaign settings saved",
     einvoice: "Digital-invoice structured file (XML / OFD) — fields parsed directly, no OCR.",
+    delete: {
+      title: "Delete campaign",
+      desc: "Deleting removes this campaign's {n} file(s), its items and its settings for good. It cannot be undone.",
+      typeName: "Type the campaign name “{name}” to confirm",
+      button: "Delete campaign",
+      done: "Campaign deleted",
+    },
     preview: "Preview",
     previewOpen: "Open in new tab",
     previewPrev: "Previous",

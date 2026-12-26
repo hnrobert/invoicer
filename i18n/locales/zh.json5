@@ -401,6 +401,13 @@
     notFound: "活动不存在或无权访问。",
     settingsSaved: "活动设置已保存",
     einvoice: "数电票结构化文件（XML / OFD）——字段直接解析，无需 OCR。",
+    delete: {
+      title: "删除活动",
+      desc: "删除后，这个活动的 {n} 个文件、条目和设置都会一并移除，无法恢复。",
+      typeName: "输入活动名称「{name}」以确认",
+      button: "删除活动",
+      done: "活动已删除",
+    },
     preview: "预览",
     previewOpen: "新标签页打开",
     previewPrev: "上一个",

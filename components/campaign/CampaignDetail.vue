@@ -607,11 +607,17 @@ async function sendReport() {
 // ---------- settings tab ----------
 // Sections are URL-driven (?section=, org-settings style): deep links work
 // and dirty switches flow through the leave-guard's onBeforeRouteUpdate.
-const setSection = computed<"general" | "groups" | "collab" | "transfer">(() =>
-  ["general", "groups", "collab", "transfer"].includes(
-    String(route.query.section),
-  )
-    ? (route.query.section as "general" | "groups" | "collab" | "transfer")
+type SettingsSection = "general" | "groups" | "collab" | "transfer" | "danger";
+const SETTINGS_SECTIONS: SettingsSection[] = [
+  "general",
+  "groups",
+  "collab",
+  "transfer",
+  "danger",
+];
+const setSection = computed<SettingsSection>(() =>
+  SETTINGS_SECTIONS.includes(String(route.query.section) as SettingsSection)
+    ? (route.query.section as SettingsSection)
     : "general",
 );
 const secUrl = (key: string) => ({
@@ -623,7 +629,38 @@ const settingsSections = computed(() => [
   { key: "groups", label: t("home.groups.title"), to: secUrl("groups") },
   { key: "collab", label: t("home.collab.title"), to: secUrl("collab") },
   { key: "transfer", label: t("home.transfer.title"), to: secUrl("transfer") },
+  { key: "danger", label: t("orgs.danger.title"), to: secUrl("danger") },
 ]);
+
+// ---------- danger: delete the campaign ----------
+// The name has to be typed before the button enables; the server checks it
+// again, so a stale tab cannot delete a campaign that was renamed.
+const deleteConfirm = ref("");
+const deleting = ref(false);
+const canDelete = computed(
+  () =>
+    deleteConfirm.value.trim().toLowerCase() ===
+    inv.name.value.trim().toLowerCase(),
+);
+async function onDeleteCampaign() {
+  if (!canDelete.value || deleting.value) return;
+  deleting.value = true;
+  try {
+    await $fetch(`/api/campaigns/${props.campaignId}`, {
+      method: "DELETE",
+      body: { confirm: deleteConfirm.value },
+    });
+    // nothing is left to save, so leave without the unsaved-changes prompt
+    sdOrig.value = sdSnapshot();
+    await navigateTo(
+      inv.organizationId.value ? `/orgs/${props.orgSlug}` : "/",
+      { replace: true },
+    );
+  } catch (e) {
+    toast.error((e as Error).message);
+    deleting.value = false;
+  }
+}
 const setVisibility = ref<"public" | "internal" | "private">("internal");
 const setSearchable = ref(false);
 const setStatus = ref<"active" | "closed" | "archived">("active");
@@ -1695,6 +1732,32 @@ async function loadAudit() {
           <p class="text-sm text-muted-foreground">
             {{ t("home.transfer.personalNone") }}
           </p>
+        </div>
+
+        <!-- danger: delete the campaign and everything in it -->
+        <div
+          v-else-if="setSection === 'danger'"
+          class="flex max-w-xl flex-col gap-3 rounded-lg border border-destructive/40 p-4"
+        >
+          <h3 class="text-base font-semibold text-destructive">
+            {{ t("campaign.delete.title") }}
+          </h3>
+          <p class="text-sm text-muted-foreground">
+            {{ t("campaign.delete.desc", { n: inv.invoices.value.length }) }}
+          </p>
+          <label class="flex flex-col gap-1 text-xs">
+            {{ t("campaign.delete.typeName", { name: inv.name.value }) }}
+            <Input v-model="deleteConfirm" :placeholder="inv.name.value" />
+          </label>
+          <Button
+            variant="destructive"
+            size="sm"
+            class="self-start"
+            :disabled="!canDelete || deleting"
+            @click="onDeleteCampaign"
+          >
+            {{ t("campaign.delete.button") }}
+          </Button>
         </div>
       </SettingsShell>
     </div>

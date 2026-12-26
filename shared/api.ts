@@ -408,6 +408,17 @@ export interface GroupCreateResponse extends OkResponse {
   group: { id: number; name: string };
 }
 
+/** DELETE /api/campaigns/:id — body `{ confirm: <campaign name> }`. */
+export interface CampaignDeleteBody {
+  confirm?: string;
+}
+
+export interface CampaignDeleteResponse extends OkResponse {
+  msg: string;
+  /** Uploaded files removed with the campaign. */
+  files: number;
+}
+
 export interface ItemsResponse extends OkResponse {
   items: ItemPublic[];
 }
