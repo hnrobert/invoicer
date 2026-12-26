@@ -84,9 +84,9 @@ export async function saveMailConfigFromClient(body: Record<string, unknown>) {
         : "",
     senderDomain:
       typeof body?.senderDomain === "string" ? body.senderDomain.trim() : "",
-    maxLenRecipientEmail: clampInt(body?.maxLenRecipientEmail, 64, 1, 1024),
-    maxLenSubject: clampInt(body?.maxLenSubject, 255, 1, 10000),
-    maxLenBody: clampInt(body?.maxLenBody, 50000, 1, 1_000_000),
+    maxLenRecipientEmail: clampInt(body?.maxLenRecipientEmail, 0, 0, 1024),
+    maxLenSubject: clampInt(body?.maxLenSubject, 0, 0, 10000),
+    maxLenBody: clampInt(body?.maxLenBody, 0, 0, 1_000_000),
     postUrl: typeof body?.postUrl === "string" ? body.postUrl.trim() : "",
     postSchema:
       typeof body?.postSchema === "string" &&

@@ -47,9 +47,9 @@ const senderEmailDisplay = ref("");
 const senderDomain = ref("");
 const senderPassword = ref(""); // only sent when non-empty
 const hasPassword = ref(false);
-const maxLenRecipientEmail = ref(200);
-const maxLenSubject = ref(200);
-const maxLenBody = ref(2000);
+const maxLenRecipientEmail = ref(0);
+const maxLenSubject = ref(0);
+const maxLenBody = ref(0);
 
 // POST webhook state
 const postUrl = ref("");
@@ -515,15 +515,33 @@ onMounted(load);
           <div class="mt-3 grid gap-4 sm:grid-cols-3">
             <div class="flex flex-col gap-2">
               <Label>{{ t("settings.maxRecipient") }}</Label>
-              <Input v-model.number="maxLenRecipientEmail" type="number" />
+              <Input
+                :model-value="maxLenRecipientEmail || ''"
+                type="number"
+                min="0"
+                :placeholder="t('settings.noLimit')"
+                @update:model-value="maxLenRecipientEmail = Number($event) || 0"
+              />
             </div>
             <div class="flex flex-col gap-2">
               <Label>{{ t("settings.maxSubject") }}</Label>
-              <Input v-model.number="maxLenSubject" type="number" />
+              <Input
+                :model-value="maxLenSubject || ''"
+                type="number"
+                min="0"
+                :placeholder="t('settings.noLimit')"
+                @update:model-value="maxLenSubject = Number($event) || 0"
+              />
             </div>
             <div class="flex flex-col gap-2">
               <Label>{{ t("settings.maxBody") }}</Label>
-              <Input v-model.number="maxLenBody" type="number" />
+              <Input
+                :model-value="maxLenBody || ''"
+                type="number"
+                min="0"
+                :placeholder="t('settings.noLimit')"
+                @update:model-value="maxLenBody = Number($event) || 0"
+              />
             </div>
           </div>
         </details>

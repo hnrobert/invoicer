@@ -801,6 +801,7 @@
     postTokenLabel: "Bearer token (optional)",
     postTokenPlaceholderEmpty: "Enter bearer token",
     limitsTitle: "Length limits (advanced)",
+    noLimit: "No limit",
     maxRecipient: "Max recipient email length",
     maxSubject: "Max subject length",
     maxBody: "Max body length",

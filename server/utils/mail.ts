@@ -115,12 +115,12 @@ function fromAddress(c: MailConfig): string {
 function validate(c: MailConfig, input: SendMailInput): void {
   if (!EMAIL_RE.test(input.to))
     throw new Error("Invalid recipient email address");
-  if (input.to.length > c.maxLenRecipientEmail) {
+  if (c.maxLenRecipientEmail > 0 && input.to.length > c.maxLenRecipientEmail) {
     throw new Error(
       `Recipient email exceeds max length (${c.maxLenRecipientEmail})`,
     );
   }
-  if (input.subject.length > c.maxLenSubject) {
+  if (c.maxLenSubject > 0 && input.subject.length > c.maxLenSubject) {
     throw new Error(`Subject exceeds max length (${c.maxLenSubject})`);
   }
 }

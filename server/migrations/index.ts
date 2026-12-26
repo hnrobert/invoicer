@@ -26,6 +26,7 @@ import { AddAccessTokens1798260618134 } from "./1798260618134-AddAccessTokens";
 import { AddOAuthClients1798265654846 } from "./1798265654846-AddOAuthClients";
 import { RenameGroupsToChannels1798295300823 } from "./1798295300823-RenameGroupsToChannels";
 import { AddItemCreator1798295870697 } from "./1798295870697-AddItemCreator";
+import { UnlimitedMailLengthByDefault1798305905076 } from "./1798305905076-UnlimitedMailLengthByDefault";
 import { AddCampaignParticipants1791869296830 } from "./1791869296830-AddCampaignParticipants";
 
 /** Identity of the first (baseline) migration. */
@@ -53,4 +54,5 @@ export const migrations = [
   AddOAuthClients1798265654846,
   RenameGroupsToChannels1798295300823,
   AddItemCreator1798295870697,
+  UnlimitedMailLengthByDefault1798305905076,
 ] as unknown as (string | (() => unknown))[];

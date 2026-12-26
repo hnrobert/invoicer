@@ -50,14 +50,14 @@ export class MailConfig {
   @Column({ name: "sender_password", type: "text", default: "" })
   senderPassword!: string;
 
-  // --- Limits ---
-  @Column({ name: "max_len_recipient_email", type: "integer", default: 64 })
+  // --- Limits (0 = no limit, the default) ---
+  @Column({ name: "max_len_recipient_email", type: "integer", default: 0 })
   maxLenRecipientEmail!: number;
 
-  @Column({ name: "max_len_subject", type: "integer", default: 255 })
+  @Column({ name: "max_len_subject", type: "integer", default: 0 })
   maxLenSubject!: number;
 
-  @Column({ name: "max_len_body", type: "integer", default: 50000 })
+  @Column({ name: "max_len_body", type: "integer", default: 0 })
   maxLenBody!: number;
 
   // --- POST webhook (provider === 'post') ---
