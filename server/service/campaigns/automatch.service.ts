@@ -428,7 +428,7 @@ export async function autoMatchItems(campaignId: number): Promise<void> {
     const item = await itemRepo.save({
       campaignId,
       name,
-      groupId: null,
+      channelId: null,
       note: null,
     });
     await repo.update(

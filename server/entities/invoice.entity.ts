@@ -28,9 +28,9 @@ export class Invoice {
   @Column({ name: "uploader_id", type: "text", nullable: true })
   uploaderId!: string | null;
 
-  /** Review group this invoice belongs to (null = ungrouped). */
-  @Column({ name: "group_id", type: "integer", nullable: true })
-  groupId!: number | null;
+  /** Review channel this invoice belongs to (null = noChannel). */
+  @Column({ name: "channel_id", type: "integer", nullable: true })
+  channelId!: number | null;
 
   /** Reimbursement item this file is evidence for (null = unattached). */
   @Column({ name: "item_id", type: "integer", nullable: true })

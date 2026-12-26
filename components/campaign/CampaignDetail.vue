@@ -3,7 +3,7 @@ import type {
   AuditResponse,
   CampaignDetailResponse,
   CollaboratorsResponse,
-  GroupsResponse,
+  ChannelsResponse,
   ItemCreateBody,
   ItemPublic,
   ItemUpdateBody,
@@ -54,14 +54,14 @@ onMounted(async () => {
   loading.value = true;
   try {
     await inv.resume(props.campaignId);
-    myGroupIds.value = inv.myGroupIds.value;
+    myChannelIds.value = inv.myChannelIds.value;
   } catch {
     notFound.value = true;
-    myGroupIds.value = inv.myGroupIds.value;
+    myChannelIds.value = inv.myChannelIds.value;
   } finally {
     loading.value = false;
   }
-  void loadGroups();
+  void loadChannels();
   void loadItems();
 });
 onUnmounted(() => inv.stopPolling());
@@ -100,90 +100,93 @@ async function resetUpload() {
   selectedFiles.value = [];
 }
 
-// ---------- groups ----------
-interface GroupInfo {
+// ---------- channels ----------
+interface ChannelInfo {
   id: number;
   name: string;
   reviewers: { userId: string; name: string; email: string }[];
 }
-const groups = ref<GroupInfo[]>([]);
-const myGroupIds = ref<number[]>([]);
-const groupNameInput = ref("");
-const groupBusy = ref(false);
-const groupReviewerEmail = ref<Record<number, string>>({});
+const channels = ref<ChannelInfo[]>([]);
+const myChannelIds = ref<number[]>([]);
+const channelNameInput = ref("");
+const channelBusy = ref(false);
+const channelReviewerEmail = ref<Record<number, string>>({});
 
-async function loadGroups() {
+async function loadChannels() {
   try {
-    const data = await $fetch<GroupsResponse>(
-      `/api/campaigns/${props.campaignId}/groups`,
+    const data = await $fetch<ChannelsResponse>(
+      `/api/campaigns/${props.campaignId}/channels`,
     );
-    groups.value = data.groups;
+    channels.value = data.channels;
   } catch {
-    groups.value = [];
+    channels.value = [];
   }
 }
-const groupName = (gid: number | null): string | null =>
-  gid == null ? null : (groups.value.find((g) => g.id === gid)?.name ?? null);
+const channelName = (gid: number | null): string | null =>
+  gid == null ? null : (channels.value.find((g) => g.id === gid)?.name ?? null);
 
-async function createGroup() {
-  const n = groupNameInput.value.trim();
+async function createChannel() {
+  const n = channelNameInput.value.trim();
   if (!n) return;
-  groupBusy.value = true;
+  channelBusy.value = true;
   try {
-    await $fetch(`/api/campaigns/${props.campaignId}/groups`, {
+    await $fetch(`/api/campaigns/${props.campaignId}/channels`, {
       method: "POST",
       body: { name: n },
     });
-    groupNameInput.value = "";
-    await loadGroups();
+    channelNameInput.value = "";
+    await loadChannels();
   } catch (e) {
     toast.error((e as Error).message);
   } finally {
-    groupBusy.value = false;
+    channelBusy.value = false;
   }
 }
-async function deleteGroup(id: number) {
+async function deleteChannel(id: number) {
   try {
-    await $fetch(`/api/campaigns/${props.campaignId}/groups/${id}`, {
+    await $fetch(`/api/campaigns/${props.campaignId}/channels/${id}`, {
       method: "DELETE",
     });
-    await loadGroups();
+    await loadChannels();
     await inv.refresh();
   } catch (e) {
     toast.error((e as Error).message);
   }
 }
-async function addGroupReviewer(gid: number) {
-  const email = (groupReviewerEmail.value[gid] ?? "").trim();
+async function addChannelReviewer(gid: number) {
+  const email = (channelReviewerEmail.value[gid] ?? "").trim();
   if (!email) return;
   try {
-    await $fetch(`/api/campaigns/${props.campaignId}/groups/${gid}/reviewers`, {
-      method: "POST",
-      body: { email },
-    });
-    groupReviewerEmail.value[gid] = "";
-    await loadGroups();
-    toast.success(t("home.groups.reviewerAdded"));
+    await $fetch(
+      `/api/campaigns/${props.campaignId}/channels/${gid}/reviewers`,
+      {
+        method: "POST",
+        body: { email },
+      },
+    );
+    channelReviewerEmail.value[gid] = "";
+    await loadChannels();
+    toast.success(t("home.channels.reviewerAdded"));
   } catch (e) {
     toast.error((e as Error).message);
   }
 }
-async function removeGroupReviewer(gid: number, userId: string) {
+async function removeChannelReviewer(gid: number, userId: string) {
   try {
     await $fetch(
-      `/api/campaigns/${props.campaignId}/groups/${gid}/reviewers/${userId}`,
+      `/api/campaigns/${props.campaignId}/channels/${gid}/reviewers/${userId}`,
       { method: "DELETE" },
     );
-    await loadGroups();
+    await loadChannels();
   } catch (e) {
     toast.error((e as Error).message);
   }
 }
-async function setInvoiceGroup(iid: number, gid: number | null) {
+async function setInvoiceChannel(iid: number, gid: number | null) {
   try {
-    await $fetch(`/api/campaigns/${props.campaignId}/invoices/group`, {
+    await $fetch(`/api/campaigns/${props.campaignId}/invoices/channel`, {
       method: "POST",
-      body: { invoiceIds: [iid], groupId: gid },
+      body: { invoiceIds: [iid], channelId: gid },
     });
     await inv.refresh();
   } catch (e) {
@@ -392,12 +395,13 @@ function submittable(i: InvoicePublic): boolean {
     TERMINAL.has(i.status)
   );
 }
-const isGroupReviewer = computed(() => !!inv.rights.value?.groupReviewer);
-function inMyGroup(i: InvoicePublic): boolean {
-  return i.groupId != null && myGroupIds.value.includes(i.groupId);
+const isChannelReviewer = computed(() => !!inv.rights.value?.channelReviewer);
+function inMyChannel(i: InvoicePublic): boolean {
+  return i.channelId != null && myChannelIds.value.includes(i.channelId);
 }
 function reviewable(i: InvoicePublic): boolean {
-  const mayReview = canReview.value || (isGroupReviewer.value && inMyGroup(i));
+  const mayReview =
+    canReview.value || (isChannelReviewer.value && inMyChannel(i));
   if (!mayReview) return false;
   if (submitFlow.value) return i.reviewState === "submitted";
   return i.status === "manual";
@@ -507,20 +511,20 @@ async function submitReview(decision: "qualified" | "unqualified") {
   }
 }
 
-// ---------- URL-driven view filters (?group= / ?payer= / ?filter= / ?q=) ----------
+// ---------- URL-driven view filters (?channel= / ?payer= / ?filter= / ?q=) ----------
 // Filter state lives in the URL: deep links / reloads restore the view, and
 // the export below reads exactly what the user is looking at. The files tab
-// (status chips + search) and both tabs' group scope share ?group=.
+// (status chips + search) and both tabs' channel scope share ?channel=.
 const router = useRouter();
 function syncQuery(patch: Record<string, string | undefined>) {
   void router.replace({ query: { ...route.query, ...patch } });
 }
-const groupFilter = computed<number | "all">({
+const channelFilter = computed<number | "all">({
   get: () => {
-    const g = Number(route.query.group);
-    return groups.value.some((x) => x.id === g) ? g : "all";
+    const g = Number(route.query.channel);
+    return channels.value.some((x) => x.id === g) ? g : "all";
   },
-  set: (v) => syncQuery({ group: v === "all" ? undefined : String(v) }),
+  set: (v) => syncQuery({ channel: v === "all" ? undefined : String(v) }),
 });
 const payerFilter = computed<string | "all">({
   get: () =>
@@ -553,15 +557,17 @@ watch(
   },
 );
 
-/** A file's effective channel: its item's group when attached, else its own
- *  groupId — mirrors the export's group scoping. */
-function groupOfInvoice(i: InvoicePublic): number | null {
-  return items.value.find((it) => it.id === i.itemId)?.groupId ?? i.groupId;
+/** A file's effective channel: its item's channel when attached, else its own
+ *  channelId — mirrors the export's channel scoping. */
+function channelOfInvoice(i: InvoicePublic): number | null {
+  return items.value.find((it) => it.id === i.itemId)?.channelId ?? i.channelId;
 }
 const filesShown = computed(() =>
-  groupFilter.value === "all"
+  channelFilter.value === "all"
     ? inv.filtered.value
-    : inv.filtered.value.filter((i) => groupOfInvoice(i) === groupFilter.value),
+    : inv.filtered.value.filter(
+        (i) => channelOfInvoice(i) === channelFilter.value,
+      ),
 );
 
 // ---------- export ----------
@@ -569,9 +575,10 @@ const exportOpen = ref(false);
 function doExport(fmt: "csv" | "xlsx" | "zip" | "claim" | "form" | "package") {
   exportOpen.value = false;
   const p = new URLSearchParams({ format: fmt });
-  if (groupFilter.value !== "all") p.set("groupId", String(groupFilter.value));
+  if (channelFilter.value !== "all")
+    p.set("channelId", String(channelFilter.value));
   // File-list exports ship exactly the rows the files tab shows; the claim
-  // formats take the group scope only (rows are item-based).
+  // formats take the channel scope only (rows are item-based).
   if (["csv", "xlsx", "zip"].includes(fmt)) {
     if (inv.filter.value !== "all") p.set("status", inv.filter.value);
     const q = inv.search.value.trim();
@@ -607,10 +614,11 @@ async function sendReport() {
 // ---------- settings tab ----------
 // Sections are URL-driven (?section=, org-settings style): deep links work
 // and dirty switches flow through the leave-guard's onBeforeRouteUpdate.
-type SettingsSection = "general" | "groups" | "collab" | "transfer" | "danger";
+type SettingsSection =
+  "general" | "channels" | "collab" | "transfer" | "danger";
 const SETTINGS_SECTIONS: SettingsSection[] = [
   "general",
-  "groups",
+  "channels",
   "collab",
   "transfer",
   "danger",
@@ -626,7 +634,7 @@ const secUrl = (key: string) => ({
 });
 const settingsSections = computed(() => [
   { key: "general", label: t("orgs.settings.general"), to: secUrl("general") },
-  { key: "groups", label: t("home.groups.title"), to: secUrl("groups") },
+  { key: "channels", label: t("home.channels.title"), to: secUrl("channels") },
   { key: "collab", label: t("home.collab.title"), to: secUrl("collab") },
   { key: "transfer", label: t("home.transfer.title"), to: secUrl("transfer") },
   { key: "danger", label: t("orgs.danger.title"), to: secUrl("danger") },
@@ -1048,10 +1056,10 @@ async function loadAudit() {
     <!-- ============ items tab (报销条目 — the default view) ============ -->
     <div v-if="tab === 'items'" class="flex flex-col gap-4">
       <CampaignItems
-        v-model:group="groupFilter"
+        v-model:channel="channelFilter"
         v-model:payer="payerFilter"
         :items="items"
-        :groups="groups"
+        :channels="channels"
         :invoices="inv.invoices.value"
         :can-manage="canManage"
         :org-id="inv.organizationId.value"
@@ -1170,31 +1178,31 @@ async function loadAudit() {
 
       <!-- filters + search -->
       <div class="flex flex-wrap items-center gap-2">
-        <!-- group chips: scope BOTH tabs and every export (?group=) -->
-        <template v-if="groups.length > 1">
+        <!-- channel chips: scope BOTH tabs and every export (?channel=) -->
+        <template v-if="channels.length > 1">
           <button
             type="button"
             class="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
             :class="
-              groupFilter === 'all'
+              channelFilter === 'all'
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'hover:bg-accent'
             "
-            @click="groupFilter = 'all'"
+            @click="channelFilter = 'all'"
           >
-            {{ t("campaign.items.allGroups") }}
+            {{ t("campaign.items.allChannels") }}
           </button>
           <button
-            v-for="g in groups"
+            v-for="g in channels"
             :key="g.id"
             type="button"
             class="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
             :class="
-              groupFilter === g.id
+              channelFilter === g.id
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'hover:bg-accent'
             "
-            @click="groupFilter = groupFilter === g.id ? 'all' : g.id"
+            @click="channelFilter = channelFilter === g.id ? 'all' : g.id"
           >
             {{ g.name }}
           </button>
@@ -1279,11 +1287,11 @@ async function loadAudit() {
                       }}</span
                     >{{ i.filename }}
                     <select
-                      v-if="canManage && groups.length"
+                      v-if="canManage && channels.length"
                       class="ml-1 rounded border bg-background px-1 py-0.5 text-[11px]"
-                      :value="i.groupId ?? ''"
+                      :value="i.channelId ?? ''"
                       @change.stop="
-                        setInvoiceGroup(
+                        setInvoiceChannel(
                           i.id,
                           ($event.target as HTMLSelectElement).value
                             ? Number(($event.target as HTMLSelectElement).value)
@@ -1293,16 +1301,16 @@ async function loadAudit() {
                       @click.stop
                     >
                       <option value="">
-                        {{ t("home.groups.ungrouped") }}
+                        {{ t("home.channels.noChannel") }}
                       </option>
-                      <option v-for="g in groups" :key="g.id" :value="g.id">
+                      <option v-for="g in channels" :key="g.id" :value="g.id">
                         {{ g.name }}
                       </option>
                     </select>
                     <span
-                      v-else-if="groupName(i.groupId)"
+                      v-else-if="channelName(i.channelId)"
                       class="ml-1 rounded-full border px-2 py-px text-[11px] text-muted-foreground"
-                      >{{ groupName(i.groupId) }}</span
+                      >{{ channelName(i.channelId) }}</span
                     >
                     <!-- item attachment (报销条目) -->
                     <select
@@ -1584,14 +1592,16 @@ async function loadAudit() {
           />
         </div>
 
-        <!-- groups & reviewers -->
-        <div v-else-if="setSection === 'groups'" class="flex flex-col gap-3">
-          <h3 class="text-base font-semibold">{{ t("home.groups.title") }}</h3>
+        <!-- channels & reviewers -->
+        <div v-else-if="setSection === 'channels'" class="flex flex-col gap-3">
+          <h3 class="text-base font-semibold">
+            {{ t("home.channels.title") }}
+          </h3>
           <p class="text-sm text-muted-foreground">
-            {{ t("home.groups.desc") }}
+            {{ t("home.channels.desc") }}
           </p>
           <div
-            v-for="g in groups"
+            v-for="g in channels"
             :key="g.id"
             class="flex flex-col gap-2 rounded-lg border p-3"
           >
@@ -1606,7 +1616,7 @@ async function loadAudit() {
                 variant="ghost"
                 size="sm"
                 class="ml-auto"
-                @click="deleteGroup(g.id)"
+                @click="deleteChannel(g.id)"
               >
                 {{ t("orgs.remove") }}
               </Button>
@@ -1623,34 +1633,34 @@ async function loadAudit() {
                 variant="ghost"
                 size="sm"
                 class="ml-auto"
-                @click="removeGroupReviewer(g.id, r.userId)"
+                @click="removeChannelReviewer(g.id, r.userId)"
               >
                 {{ t("orgs.remove") }}
               </Button>
             </div>
-            <form class="flex gap-2" @submit.prevent="addGroupReviewer(g.id)">
+            <form class="flex gap-2" @submit.prevent="addChannelReviewer(g.id)">
               <Input
-                v-model="groupReviewerEmail[g.id]"
+                v-model="channelReviewerEmail[g.id]"
                 type="email"
-                :placeholder="t('home.groups.reviewerPlaceholder')"
+                :placeholder="t('home.channels.reviewerPlaceholder')"
                 class="flex-1"
               />
               <Button type="submit" variant="outline" size="sm">
-                {{ t("home.groups.addReviewer") }}
+                {{ t("home.channels.addReviewer") }}
               </Button>
             </form>
           </div>
-          <p v-if="!groups.length" class="text-xs text-muted-foreground">
-            {{ t("home.groups.none") }}
+          <p v-if="!channels.length" class="text-xs text-muted-foreground">
+            {{ t("home.channels.none") }}
           </p>
-          <form class="flex gap-2" @submit.prevent="createGroup">
+          <form class="flex gap-2" @submit.prevent="createChannel">
             <Input
-              v-model="groupNameInput"
-              :placeholder="t('home.groups.namePlaceholder')"
+              v-model="channelNameInput"
+              :placeholder="t('home.channels.namePlaceholder')"
               class="w-48"
             />
-            <Button type="submit" variant="outline" :disabled="groupBusy">
-              {{ t("home.groups.create") }}
+            <Button type="submit" variant="outline" :disabled="channelBusy">
+              {{ t("home.channels.create") }}
             </Button>
           </form>
         </div>

@@ -19,13 +19,13 @@ export default defineEventHandler(async (event) => {
     event,
     campaignId,
   );
-  // Optional single-group scope: ?groupId=N limits every format to that
-  // group's items + invoices (团委/CS export their own claim packages).
+  // Optional single-channel scope: ?channelId=N limits every format to that
+  // channel's items + invoices (团委/CS export their own claim packages).
   // ?status= / ?q= mirror the files tab's filter bar for the csv/xlsx/zip
   // formats — "export what I'm looking at".
   const q = getQuery(event);
-  const groupId =
-    typeof q.groupId === "string" && q.groupId ? Number(q.groupId) : null;
+  const channelId =
+    typeof q.channelId === "string" && q.channelId ? Number(q.channelId) : null;
   const status =
     typeof q.status === "string" && q.status ? q.status : undefined;
   const search = typeof q.q === "string" && q.q ? q.q : undefined;
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
     campaign,
     rights,
     format as ExportFormat,
-    groupId,
+    channelId,
     { status, q: search },
   );
   // HTTP headers are ByteStrings — a Chinese campaign name in filename=

@@ -1,18 +1,18 @@
 import { In } from "typeorm";
 import { AppDataSource } from "#server/utils/database";
-import { CampaignGroup } from "#server/entities/campaignGroup.entity";
-import { GroupReviewer } from "#server/entities/groupReviewer.entity";
+import { CampaignChannel } from "#server/entities/campaignChannel.entity";
+import { ChannelReviewer } from "#server/entities/channelReviewer.entity";
 import { Invoice } from "#server/entities/invoice.entity";
 import type { Campaign } from "#server/entities/campaign.entity";
 import { sqlAll, sqlGet } from "#server/utils/auth";
 import { logAudit } from "#server/utils/audit";
 import { notify } from "#server/utils/notify";
 import type {
-  AssignGroupBody,
+  AssignChannelBody,
   EmailBody,
-  GroupCreateBody,
-  GroupCreateResponse,
-  GroupsResponse,
+  ChannelCreateBody,
+  ChannelCreateResponse,
+  ChannelsResponse,
   OkResponse,
 } from "#shared/api";
 import type { AuthUser, CampaignRights } from "#shared/types";
@@ -23,16 +23,18 @@ function requireManage(rights: CampaignRights): void {
   }
 }
 
-/** List the campaign's groups with their reviewer assignments. */
-export async function listGroups(campaignId: number): Promise<GroupsResponse> {
-  const groups = await AppDataSource.getRepository(CampaignGroup).find({
+/** List the campaign's channels with their reviewer assignments. */
+export async function listChannels(
+  campaignId: number,
+): Promise<ChannelsResponse> {
+  const channels = await AppDataSource.getRepository(CampaignChannel).find({
     where: { campaignId },
     order: { id: "asc" },
   });
-  const ids = groups.map((g) => g.id);
+  const ids = channels.map((g) => g.id);
   const assigns = ids.length
-    ? await AppDataSource.getRepository(GroupReviewer).find({
-        where: { groupId: In(ids) },
+    ? await AppDataSource.getRepository(ChannelReviewer).find({
+        where: { channelId: In(ids) },
       })
     : [];
   const uids = [...new Set(assigns.map((a) => a.userId))];
@@ -46,11 +48,11 @@ export async function listGroups(campaignId: number): Promise<GroupsResponse> {
 
   return {
     ok: true,
-    groups: groups.map((g) => ({
+    channels: channels.map((g) => ({
       id: g.id,
       name: g.name,
       reviewers: assigns
-        .filter((a) => a.groupId === g.id)
+        .filter((a) => a.channelId === g.id)
         .map((a) => ({
           userId: a.userId,
           name: byId.get(a.userId)?.name ?? a.userId,
@@ -60,27 +62,27 @@ export async function listGroups(campaignId: number): Promise<GroupsResponse> {
   };
 }
 
-/** Create a group (manager only). */
-export async function createGroup(
+/** Create a channel (manager only). */
+export async function createChannel(
   user: Pick<AuthUser, "id">,
   campaign: Campaign,
   rights: CampaignRights,
-  name: GroupCreateBody["name"],
-): Promise<GroupCreateResponse> {
+  name: ChannelCreateBody["name"],
+): Promise<ChannelCreateResponse> {
   const campaignId = campaign.id;
   requireManage(rights);
   const n = (name ?? "").trim().slice(0, 40);
   if (!n) {
     throw createError({ statusCode: 400, statusMessage: "Name is required" });
   }
-  const dup = await AppDataSource.getRepository(CampaignGroup).findOneBy({
+  const dup = await AppDataSource.getRepository(CampaignChannel).findOneBy({
     campaignId,
     name: n,
   });
   if (dup) {
     throw createError({ statusCode: 400, statusMessage: "Name exists" });
   }
-  const g = await AppDataSource.getRepository(CampaignGroup).save({
+  const g = await AppDataSource.getRepository(CampaignChannel).save({
     campaignId,
     name: n,
   });
@@ -88,56 +90,56 @@ export async function createGroup(
     organizationId: campaign.organizationId,
     campaignId,
     actorId: user.id,
-    action: "campaign.group.create",
+    action: "campaign.channel.create",
     target: n,
   });
-  return { ok: true, group: { id: g.id, name: g.name } };
+  return { ok: true, channel: { id: g.id, name: g.name } };
 }
 
-/** Delete a group: its invoices become ungrouped, assignments removed. */
-export async function deleteGroup(
+/** Delete a channel: its invoices become noChannel, assignments removed. */
+export async function deleteChannel(
   user: Pick<AuthUser, "id">,
   campaign: Campaign,
   rights: CampaignRights,
-  groupId: number,
+  channelId: number,
 ): Promise<OkResponse> {
   const campaignId = campaign.id;
   requireManage(rights);
-  const repo = AppDataSource.getRepository(CampaignGroup);
-  const g = await repo.findOneBy({ id: groupId, campaignId });
+  const repo = AppDataSource.getRepository(CampaignChannel);
+  const g = await repo.findOneBy({ id: channelId, campaignId });
   if (!g) throw createError({ statusCode: 404, statusMessage: "Not found" });
   await AppDataSource.getRepository(Invoice).update(
-    { groupId },
-    { groupId: null },
+    { channelId },
+    { channelId: null },
   );
-  await AppDataSource.getRepository(GroupReviewer).delete({ groupId });
-  await repo.delete({ id: groupId });
+  await AppDataSource.getRepository(ChannelReviewer).delete({ channelId });
+  await repo.delete({ id: channelId });
   logAudit({
     organizationId: campaign.organizationId,
     campaignId,
     actorId: user.id,
-    action: "campaign.group.delete",
+    action: "campaign.channel.delete",
     target: g.name,
   });
   return { ok: true };
 }
 
-/** Assign a reviewer to a group by email (manager only). */
-export async function addGroupReviewer(
+/** Assign a reviewer to a channel by email (manager only). */
+export async function addChannelReviewer(
   user: Pick<AuthUser, "id">,
   campaign: Campaign,
   rights: CampaignRights,
-  groupId: number,
+  channelId: number,
   email: EmailBody["email"],
 ): Promise<OkResponse> {
   const campaignId = campaign.id;
   requireManage(rights);
-  const group = await AppDataSource.getRepository(CampaignGroup).findOneBy({
-    id: groupId,
+  const channel = await AppDataSource.getRepository(CampaignChannel).findOneBy({
+    id: channelId,
     campaignId,
   });
-  if (!group) {
-    throw createError({ statusCode: 404, statusMessage: "Group not found" });
+  if (!channel) {
+    throw createError({ statusCode: 404, statusMessage: "Channel not found" });
   }
   const u = await sqlGet<{ id: string; name: string; email: string }>(
     'SELECT id, name, email FROM "user" WHERE lower(email) = $1',
@@ -146,83 +148,89 @@ export async function addGroupReviewer(
   if (!u) {
     throw createError({ statusCode: 404, statusMessage: "User not found" });
   }
-  const repo = AppDataSource.getRepository(GroupReviewer);
-  if (await repo.findOneBy({ groupId, userId: u.id })) {
+  const repo = AppDataSource.getRepository(ChannelReviewer);
+  if (await repo.findOneBy({ channelId, userId: u.id })) {
     throw createError({ statusCode: 400, statusMessage: "Already assigned" });
   }
-  await repo.save({ groupId, userId: u.id });
+  await repo.save({ channelId, userId: u.id });
   logAudit({
     organizationId: campaign.organizationId,
     campaignId,
     actorId: user.id,
-    action: "campaign.group.reviewer.add",
-    target: `${group.name}: ${u.email}`,
+    action: "campaign.channel.reviewer.add",
+    target: `${channel.name}: ${u.email}`,
   });
-  notify(u.id, "group.assigned", {
+  notify(u.id, "channel.assigned", {
     link: `/orgs/undefined/campaigns/${campaignId}`,
     data: {
-      group: group.name,
+      channel: channel.name,
       campaign: campaign.name || campaign.expectedTitle,
     },
   });
   return { ok: true };
 }
 
-/** Remove a reviewer from a group (manager only). */
-export async function removeGroupReviewer(
+/** Remove a reviewer from a channel (manager only). */
+export async function removeChannelReviewer(
   user: Pick<AuthUser, "id">,
   campaign: Campaign,
   rights: CampaignRights,
-  groupId: number,
+  channelId: number,
   userId: string,
 ): Promise<OkResponse> {
   const campaignId = campaign.id;
   requireManage(rights);
-  const group = await AppDataSource.getRepository(CampaignGroup).findOneBy({
-    id: groupId,
+  const channel = await AppDataSource.getRepository(CampaignChannel).findOneBy({
+    id: channelId,
     campaignId,
   });
-  if (!group) {
-    throw createError({ statusCode: 404, statusMessage: "Group not found" });
+  if (!channel) {
+    throw createError({ statusCode: 404, statusMessage: "Channel not found" });
   }
-  await AppDataSource.getRepository(GroupReviewer).delete({ groupId, userId });
+  await AppDataSource.getRepository(ChannelReviewer).delete({
+    channelId,
+    userId,
+  });
   logAudit({
     organizationId: campaign.organizationId,
     campaignId,
     actorId: user.id,
-    action: "campaign.group.reviewer.remove",
-    target: `${group.name}: ${userId}`,
+    action: "campaign.channel.reviewer.remove",
+    target: `${channel.name}: ${userId}`,
   });
   return { ok: true };
 }
 
 /**
- * Assign invoices to a group (or ungroup with groupId: null). Manager only;
- * every invoice must belong to this campaign and the group (when given) too.
+ * Assign invoices to a channel (or clearChannel with channelId: null). Manager only;
+ * every invoice must belong to this campaign and the channel (when given) too.
  */
-export async function assignInvoicesToGroup(
+export async function assignInvoicesToChannel(
   rights: CampaignRights,
   campaignId: number,
-  body: AssignGroupBody,
+  body: AssignChannelBody,
 ): Promise<OkResponse> {
   requireManage(rights);
   const ids = (body?.invoiceIds ?? []).filter((n) => Number.isFinite(n));
   if (!ids.length) {
     throw createError({ statusCode: 400, statusMessage: "No invoices given" });
   }
-  const gid = body?.groupId == null ? null : Number(body.groupId);
+  const gid = body?.channelId == null ? null : Number(body.channelId);
   if (gid != null) {
-    const g = await AppDataSource.getRepository(CampaignGroup).findOneBy({
+    const g = await AppDataSource.getRepository(CampaignChannel).findOneBy({
       id: gid,
       campaignId,
     });
     if (!g) {
-      throw createError({ statusCode: 404, statusMessage: "Group not found" });
+      throw createError({
+        statusCode: 404,
+        statusMessage: "Channel not found",
+      });
     }
   }
   await AppDataSource.getRepository(Invoice).update(
     { id: In(ids), campaignId },
-    { groupId: gid },
+    { channelId: gid },
   );
   return { ok: true };
 }

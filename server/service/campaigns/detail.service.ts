@@ -1,7 +1,7 @@
 import { AppDataSource } from "#server/utils/database";
 import { Campaign } from "#server/entities/campaign.entity";
 import { Invoice } from "#server/entities/invoice.entity";
-import { myReviewGroups, usesSubmitFlow } from "#server/utils/campaign";
+import { myReviewChannels, usesSubmitFlow } from "#server/utils/campaign";
 import { sqlGet } from "#server/utils/auth";
 import { calcTotal, invoiceToPublic } from "#server/utils/serialize";
 import { campaignTitleRows } from "#server/utils/campaignTitles";
@@ -44,9 +44,9 @@ export async function campaignDetail(
 ): Promise<CampaignDetailResponse> {
   const campaignId = campaign.id;
   const flow = usesSubmitFlow(campaign) ? "submit" : "direct";
-  // Group reviewers see their own + their assigned groups' invoices.
-  const groupIds = rights.groupReviewer
-    ? await myReviewGroups(campaignId, user.id)
+  // Channel reviewers see their own + their assigned channels' invoices.
+  const channelIds = rights.channelReviewer
+    ? await myReviewChannels(campaignId, user.id)
     : [];
   const seeAll = rights.canViewAll;
   const invoices = seeAll
@@ -54,7 +54,7 @@ export async function campaignDetail(
         where: { campaignId },
         order: { id: "asc" },
       })
-    : groupIds.length
+    : channelIds.length
       ? (
           await AppDataSource.getRepository(Invoice).find({
             where: { campaignId },
@@ -63,7 +63,7 @@ export async function campaignDetail(
         ).filter(
           (i) =>
             i.uploaderId === user.id ||
-            (i.groupId != null && groupIds.includes(i.groupId)),
+            (i.channelId != null && channelIds.includes(i.channelId)),
         )
       : await AppDataSource.getRepository(Invoice).find({
           where: { campaignId, uploaderId: user.id },
@@ -97,8 +97,8 @@ export async function campaignDetail(
     scoped_to_me: !seeAll,
     invoices: invoices.map(invoiceToPublic),
     // Total over the VISIBLE set (campaign-wide for privileged viewers,
-    // own+groups for group reviewers, own for everyone else).
-    my_group_ids: groupIds,
+    // own+channels for channel reviewers, own for everyone else).
+    my_channel_ids: channelIds,
     total_amount: seeAll
       ? await calcTotal(campaignId, { flow })
       : visibleTotal(invoices, flow),

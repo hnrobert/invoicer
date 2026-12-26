@@ -10,6 +10,12 @@
  * inserts, then resets identity sequences past the max ids.
  *
  * --dry lists row counts and coercion plan without writing.
+ *
+ * Already run once (2026-11); kept for the record. It predates the rename of
+ * campaign groups to channels, so the SQLite source still has
+ * `campaign_groups` / `group_reviewers` and `group_id` columns where this
+ * list and the PG schema say channel — running it again needs those names
+ * mapped first.
  */
 import Database from "better-sqlite3";
 import { Pool } from "pg";
@@ -45,8 +51,8 @@ const TABLES = [
   "campaign_transfers",
   "site_admins",
   "passkeys",
-  "campaign_groups",
-  "group_reviewers",
+  "campaign_channels",
+  "channel_reviewers",
   "invoices",
   "invoice_titles",
   "campaign_titles",

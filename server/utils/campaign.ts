@@ -3,8 +3,8 @@ import { auth, sqlAll, sqlGet } from "./auth";
 import { AppDataSource } from "./database";
 import { Campaign } from "#server/entities/campaign.entity";
 import { CampaignCollaborator } from "#server/entities/campaignCollaborator.entity";
-import { CampaignGroup } from "#server/entities/campaignGroup.entity";
-import { GroupReviewer } from "#server/entities/groupReviewer.entity";
+import { CampaignChannel } from "#server/entities/campaignChannel.entity";
+import { ChannelReviewer } from "#server/entities/channelReviewer.entity";
 import { OrgCustomRole } from "#server/entities/orgCustomRole.entity";
 import { getCustomRolePermissions } from "./orgPermissions";
 import { bearerFromHeader, userForAccessToken } from "./accessTokens";
@@ -145,7 +145,7 @@ export async function isCollaborator(
 
 const NO_ACCESS: CampaignRights = {
   legacy: false,
-  groupReviewer: false,
+  channelReviewer: false,
   canViewCampaign: false,
   canViewAll: false,
   canUpload: false,
@@ -214,7 +214,7 @@ export async function resolveCampaignRights(
     const manage = role === "owner" || role === "admin";
     return {
       legacy: true,
-      groupReviewer: false,
+      channelReviewer: false,
       canViewCampaign: true,
       canViewAll: true,
       canUpload: true,
@@ -255,9 +255,9 @@ export async function resolveCampaignRights(
       });
       break;
     case "reviewer":
-      // Group-scoped review duty: sees and reviews invoices in ASSIGNED
-      // groups only (checked per invoice via myGroupIds); nothing else.
-      Object.assign(r, { groupReviewer: true });
+      // Channel-scoped review duty: sees and reviews invoices in ASSIGNED
+      // channels only (checked per invoice via myChannelIds); nothing else.
+      Object.assign(r, { channelReviewer: true });
       break;
     case "supervisor":
       // Read-everything / download for invoice auditors — NO modification:
@@ -271,7 +271,7 @@ export async function resolveCampaignRights(
       Object.assign(r, { canUpload: uploadOpen });
       if (isManager) {
         // The member created this campaign → its manager: full control of it
-        // (review/export, groups & collaborators, settings), like a repo
+        // (review/export, channels & collaborators, settings), like a repo
         // creator being their repo's admin.
         Object.assign(r, {
           canViewAll: true,
@@ -310,29 +310,29 @@ function effectivelyArchived(campaign: Campaign): boolean {
   return campaign.status === "archived";
 }
 
-/** The caller's assigned review groups in a campaign (org role "reviewer"). */
-export async function myReviewGroups(
+/** The caller's assigned review channels in a campaign (org role "reviewer"). */
+export async function myReviewChannels(
   campaignId: number,
   userId: string,
 ): Promise<number[]> {
-  const rows = await AppDataSource.getRepository(GroupReviewer)
+  const rows = await AppDataSource.getRepository(ChannelReviewer)
     .createQueryBuilder("gr")
-    .innerJoin(CampaignGroup, "g", "g.id = gr.groupId")
+    .innerJoin(CampaignChannel, "g", "g.id = gr.channelId")
     .where("gr.userId = :userId", { userId })
     .andWhere("g.campaignId = :campaignId", { campaignId })
     .getRawAndEntities();
-  return rows.entities.map((e) => e.groupId);
+  return rows.entities.map((e) => e.channelId);
 }
 
 /**
- * Whether the caller (group reviewer) may review/see this specific invoice:
- * it must sit in one of their assigned groups.
+ * Whether the caller (channel reviewer) may review/see this specific invoice:
+ * it must sit in one of their assigned channels.
  */
-export function invoiceInGroups(
-  invoice: { groupId: number | null },
-  groupIds: number[],
+export function invoiceInChannels(
+  invoice: { channelId: number | null },
+  channelIds: number[],
 ): boolean {
-  return invoice.groupId != null && groupIds.includes(invoice.groupId);
+  return invoice.channelId != null && channelIds.includes(invoice.channelId);
 }
 
 /**

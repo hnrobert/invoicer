@@ -4,8 +4,8 @@ import { Campaign } from "#server/entities/campaign.entity";
 import { Invoice } from "#server/entities/invoice.entity";
 import { CampaignItem } from "#server/entities/campaignItem.entity";
 import { CampaignItemPayer } from "#server/entities/campaignItemPayer.entity";
-import { CampaignGroup } from "#server/entities/campaignGroup.entity";
-import { GroupReviewer } from "#server/entities/groupReviewer.entity";
+import { CampaignChannel } from "#server/entities/campaignChannel.entity";
+import { ChannelReviewer } from "#server/entities/channelReviewer.entity";
 import { CampaignCollaborator } from "#server/entities/campaignCollaborator.entity";
 import { CampaignTitle } from "#server/entities/campaignTitle.entity";
 import { CampaignTransfer } from "#server/entities/campaignTransfer.entity";
@@ -16,7 +16,7 @@ import type { AuthUser, CampaignRights } from "#shared/types";
 
 /**
  * Delete a campaign for good, together with everything that belongs to it:
- * uploaded files (in storage and as records), items and their payers, groups
+ * uploaded files (in storage and as records), items and their payers, channels
  * and their reviewers, collaborators, the selected titles and its transfer
  * history. The audit log keeps its entries — a campaign id is all they hold.
  * Managers only, and the caller must type the campaign's name.
@@ -44,8 +44,8 @@ export async function deleteCampaign(
   const itemIds = (
     await ds.getRepository(CampaignItem).find({ where: { campaignId } })
   ).map((i) => i.id);
-  const groupIds = (
-    await ds.getRepository(CampaignGroup).find({ where: { campaignId } })
+  const channelIds = (
+    await ds.getRepository(CampaignChannel).find({ where: { campaignId } })
   ).map((g) => g.id);
   const files = await ds.getRepository(Invoice).find({ where: { campaignId } });
 
@@ -53,9 +53,11 @@ export async function deleteCampaign(
     if (itemIds.length)
       await em.getRepository(CampaignItemPayer).delete({ itemId: In(itemIds) });
     await em.getRepository(CampaignItem).delete({ campaignId });
-    if (groupIds.length)
-      await em.getRepository(GroupReviewer).delete({ groupId: In(groupIds) });
-    await em.getRepository(CampaignGroup).delete({ campaignId });
+    if (channelIds.length)
+      await em
+        .getRepository(ChannelReviewer)
+        .delete({ channelId: In(channelIds) });
+    await em.getRepository(CampaignChannel).delete({ campaignId });
     await em.getRepository(CampaignCollaborator).delete({ campaignId });
     await em.getRepository(CampaignTitle).delete({ campaignId });
     await em.getRepository(CampaignTransfer).delete({ campaignId });

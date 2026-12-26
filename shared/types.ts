@@ -135,8 +135,8 @@ export interface CampaignPublic {
  */
 export interface CampaignRights {
   legacy: boolean;
-  /** Org role "reviewer": review/see invoices in ASSIGNED GROUPS only. */
-  groupReviewer: boolean;
+  /** Org role "reviewer": review/see invoices in ASSIGNED CHANNELS only. */
+  channelReviewer: boolean;
   canViewCampaign: boolean;
   /** See ALL invoices incl. others'; otherwise only the caller's own. */
   canViewAll: boolean;
@@ -151,7 +151,7 @@ export interface InvoicePublic {
   id: number;
   campaignId: number;
   uploaderId: string | null;
-  groupId: number | null;
+  channelId: number | null;
   itemId: number | null;
   kind: "invoice" | "receipt" | "quotation";
   extractedMerchant: string | null;

@@ -2,7 +2,7 @@ import { In } from "typeorm";
 import { AppDataSource } from "#server/utils/database";
 import { CampaignItem } from "#server/entities/campaignItem.entity";
 import { CampaignItemPayer } from "#server/entities/campaignItemPayer.entity";
-import { CampaignGroup } from "#server/entities/campaignGroup.entity";
+import { CampaignChannel } from "#server/entities/campaignChannel.entity";
 import { Invoice } from "#server/entities/invoice.entity";
 import type { Campaign } from "#server/entities/campaign.entity";
 import { isOrgMember } from "#server/utils/campaign";
@@ -67,7 +67,7 @@ function toPublic(
   return {
     id: it.id,
     name: it.name,
-    groupId: it.groupId,
+    channelId: it.channelId,
     payers,
     note: it.note,
     quantity: it.quantity,
@@ -146,17 +146,17 @@ async function loadItem(
   return it;
 }
 
-async function validateGroupId(
+async function validateChannelId(
   campaignId: number,
-  groupId: number | null,
+  channelId: number | null,
 ): Promise<void> {
-  if (groupId == null) return;
-  const g = await AppDataSource.getRepository(CampaignGroup).findOneBy({
-    id: groupId,
+  if (channelId == null) return;
+  const g = await AppDataSource.getRepository(CampaignChannel).findOneBy({
+    id: channelId,
     campaignId,
   });
   if (!g) {
-    throw createError({ statusCode: 404, statusMessage: "Group not found" });
+    throw createError({ statusCode: 404, statusMessage: "Channel not found" });
   }
 }
 
@@ -256,7 +256,7 @@ async function savedItem(
   it: CampaignItem,
   payers?: PayerRow[],
 ): Promise<ItemMutationResponse> {
-  await validateGroupId(it.campaignId, it.groupId);
+  await validateChannelId(it.campaignId, it.channelId);
   const saved = await AppDataSource.transaction(async (em) => {
     const s = await em.getRepository(CampaignItem).save(it);
     if (payers) {
@@ -298,7 +298,7 @@ export async function createItem(
     {
       campaignId: campaign.id,
       name,
-      groupId: body?.groupId == null ? null : Number(body.groupId),
+      channelId: body?.channelId == null ? null : Number(body.channelId),
       note: (body?.note ?? "").trim().slice(0, 200) || null,
       requireInvoice: body?.requireInvoice !== false,
       requireEvidence: body?.requireEvidence !== false,
@@ -336,7 +336,7 @@ export async function updateItem(
     }
     it.name = name;
   }
-  if ("groupId" in (body ?? {})) it.groupId = body?.groupId ?? null;
+  if ("channelId" in (body ?? {})) it.channelId = body?.channelId ?? null;
   if ("note" in (body ?? {}))
     it.note = (body?.note ?? "").trim().slice(0, 200) || null;
   if ("requireInvoice" in (body ?? {}))

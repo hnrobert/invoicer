@@ -1,17 +1,16 @@
 // Channels (渠道, e.g. 团委 / CS): how a campaign's files are split for
-// review and export. Inside the service layer a channel is still called a
-// "group"; the tools speak of channels only.
+// review and export.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { campaignAccessFor } from "#server/utils/campaign";
 import {
-  addGroupReviewer,
-  assignInvoicesToGroup,
-  createGroup,
-  deleteGroup,
-  listGroups,
-  removeGroupReviewer,
-} from "#server/service/campaigns/groups.service";
+  addChannelReviewer,
+  assignInvoicesToChannel,
+  createChannel,
+  deleteChannel,
+  listChannels,
+  removeChannelReviewer,
+} from "#server/service/campaigns/channels.service";
 import { tool } from "../errors";
 import { requireUser } from "../context";
 
@@ -30,7 +29,7 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id }) => {
       const { user } = requireUser();
       await campaignAccessFor(user, campaign_id);
-      return listGroups(campaign_id);
+      return listChannels(campaign_id);
     },
   );
 
@@ -44,7 +43,7 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id, name }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return createGroup(user, campaign, rights, name);
+      return createChannel(user, campaign, rights, name);
     },
   );
 
@@ -60,7 +59,7 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id, channel_id }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return deleteGroup(user, campaign, rights, channel_id);
+      return deleteChannel(user, campaign, rights, channel_id);
     },
   );
 
@@ -78,7 +77,7 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id, channel_id, email }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return addGroupReviewer(user, campaign, rights, channel_id, email);
+      return addChannelReviewer(user, campaign, rights, channel_id, email);
     },
   );
 
@@ -93,7 +92,7 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id, channel_id, user_id }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return removeGroupReviewer(user, campaign, rights, channel_id, user_id);
+      return removeChannelReviewer(user, campaign, rights, channel_id, user_id);
     },
   );
 
@@ -112,9 +111,9 @@ export function registerChannelTools(server: McpServer): void {
     async ({ campaign_id, invoice_ids, channel_id }) => {
       const { user } = requireUser();
       const { rights } = await campaignAccessFor(user, campaign_id);
-      return assignInvoicesToGroup(rights, campaign_id, {
+      return assignInvoicesToChannel(rights, campaign_id, {
         invoiceIds: invoice_ids,
-        groupId: channel_id,
+        channelId: channel_id,
       });
     },
   );

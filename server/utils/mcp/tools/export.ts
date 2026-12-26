@@ -72,7 +72,7 @@ export function registerExportTools(server: McpServer): void {
         };
       }
       const query = new URLSearchParams({ format });
-      if (channel_id != null) query.set("groupId", String(channel_id));
+      if (channel_id != null) query.set("channelId", String(channel_id));
       if (status) query.set("status", status);
       if (q) query.set("q", q);
       return {

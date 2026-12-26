@@ -5,7 +5,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
  * (e.g. "定制迎新扇子 · 团委"): an invoice plus its same-price quotation/receipt
  * evidence. Invoice files attach to items as supporting evidence
  * (`invoices.item_id`); the item's actual total is the sum of its attached
- * invoices. `groupId` reuses campaign groups as the channel (团委/CS…).
+ * invoices. `channelId` reuses campaign channels as the channel (团委/CS…).
  * Identity is the `id` — names are free-form display text and may repeat
  * (two same-named purchases are two items).
  */
@@ -24,9 +24,9 @@ export class CampaignItem {
   @Column({ type: "text", nullable: false })
   name!: string;
 
-  /** Channel (FK into campaign_groups; null = no channel). */
-  @Column({ name: "group_id", type: "integer", nullable: true })
-  groupId!: number | null;
+  /** Channel (FK into campaign_channels; null = no channel). */
+  @Column({ name: "channel_id", type: "integer", nullable: true })
+  channelId!: number | null;
 
   @Column({ type: "text", nullable: true })
   note!: string | null;

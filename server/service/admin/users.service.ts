@@ -297,7 +297,7 @@ export async function deleteUser(
   await sqlRun("DELETE FROM campaign_collaborators WHERE user_id = $1", [
     userId,
   ]);
-  await sqlRun("DELETE FROM group_reviewers WHERE user_id = $1", [userId]);
+  await sqlRun("DELETE FROM channel_reviewers WHERE user_id = $1", [userId]);
   await sqlRun('DELETE FROM member WHERE "userId" = $1', [userId]);
   await AppDataSource.getRepository(SiteAdmin).delete({ userId });
   // Campaigns the user created: keep rows (they may hold others' invoices),

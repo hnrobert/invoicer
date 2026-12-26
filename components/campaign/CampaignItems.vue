@@ -12,7 +12,7 @@ const { t } = useI18n();
 
 const props = defineProps<{
   items: ItemPublic[];
-  groups: { id: number; name: string }[];
+  channels: { id: number; name: string }[];
   invoices: InvoicePublic[];
   canManage: boolean;
   /** Owning organisation — where the payer is picked from; null if personal. */
@@ -30,10 +30,10 @@ const emit = defineEmits<{
 function fmt(n: number | null | undefined, digits = 2): string {
   return n == null ? "—" : n.toFixed(digits);
 }
-function groupName(gid: number | null): string {
+function channelName(gid: number | null): string {
   return gid == null
     ? ""
-    : (props.groups.find((g) => g.id === gid)?.name ?? "");
+    : (props.channels.find((g) => g.id === gid)?.name ?? "");
 }
 /** Completeness badges: 缺发票 / 缺佐证 — driven by the item's own
  * requirement flags (requireInvoice / requireEvidence, editable in the
@@ -53,21 +53,23 @@ function amountMismatch(it: ItemPublic): { inv: number; ev: number } | null {
     ? { inv: it.actualTotal, ev: it.evidenceTotal }
     : null;
 }
-// group filter: chips above the list (全部 / each group). State lives in the
-// URL (?group=) — owned by the parent (CampaignDetail) so the files tab and
+// channel filter: chips above the list (全部 / each channel). State lives in the
+// URL (?channel=) — owned by the parent (CampaignDetail) so the files tab and
 // the exports share the same scope.
-const groupFilter = defineModel<number | "all">("group", { default: "all" });
+const channelFilter = defineModel<number | "all">("channel", {
+  default: "all",
+});
 // payer filter: second chip row — each badge shows the person's advance
 // total in this view, right inside the badge (?payer=). A part left to the
 // automatic split counts as that split.
 const payerFilter = defineModel<string | "all">("payer", { default: "all" });
 const payers = computed(() => {
-  // scoped to the current group filter — the badges answer "who advanced
+  // scoped to the current channel filter — the badges answer "who advanced
   // what IN THIS VIEW", not campaign-wide.
   const scope =
-    groupFilter.value === "all"
+    channelFilter.value === "all"
       ? props.items
-      : props.items.filter((i) => i.groupId === groupFilter.value);
+      : props.items.filter((i) => i.channelId === channelFilter.value);
   const totals = new Map<string, number>();
   for (const it of scope)
     for (const p of payerShares(it.payers, it.actualTotal))
@@ -82,7 +84,7 @@ const payers = computed(() => {
 const filteredItems = computed(() =>
   props.items.filter(
     (i) =>
-      (groupFilter.value === "all" || i.groupId === groupFilter.value) &&
+      (channelFilter.value === "all" || i.channelId === channelFilter.value) &&
       (payerFilter.value === "all" ||
         i.payers.some((p) => p.name === payerFilter.value)),
   ),
@@ -101,7 +103,7 @@ const sumActual = computed(() => {
  * hold their own, so typing a new item never rewrites the row being edited. */
 interface ItemForm {
   name: string;
-  groupId: number | "";
+  channelId: number | "";
   payers: ItemPayer[];
   note: string;
   quantity: string | number;
@@ -110,7 +112,7 @@ interface ItemForm {
 }
 const blankForm = (): ItemForm => ({
   name: "",
-  groupId: "",
+  channelId: "",
   payers: [],
   note: "",
   quantity: "",
@@ -119,7 +121,7 @@ const blankForm = (): ItemForm => ({
 });
 const formOf = (it: ItemPublic): ItemForm => ({
   name: it.name,
-  groupId: it.groupId ?? "",
+  channelId: it.channelId ?? "",
   payers: it.payers.map((p) => ({ ...p })),
   note: it.note ?? "",
   requireInvoice: it.requireInvoice !== false,
@@ -128,7 +130,7 @@ const formOf = (it: ItemPublic): ItemForm => ({
 });
 const payloadOf = (f: ItemForm): ItemCreateBody => ({
   name: f.name,
-  groupId: f.groupId === "" ? null : Number(f.groupId),
+  channelId: f.channelId === "" ? null : Number(f.channelId),
   // the whole list, every time: a payer removed in the form must go
   payers: f.payers.map((p) => ({ ...p })),
   note: f.note,
@@ -224,40 +226,40 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
       </span>
     </div>
 
-    <!-- group filter chips -->
+    <!-- channel filter chips -->
     <div
-      v-if="groups.length > 1 && items.length"
+      v-if="channels.length > 1 && items.length"
       class="flex flex-wrap items-center gap-1.5"
     >
       <button
         type="button"
         class="rounded-full border px-2.5 py-1 text-xs transition-colors"
         :class="
-          groupFilter === 'all'
+          channelFilter === 'all'
             ? 'border-primary bg-primary text-primary-foreground'
             : 'text-muted-foreground hover:bg-accent'
         "
-        @click="groupFilter = 'all'"
+        @click="channelFilter = 'all'"
       >
-        {{ t("campaign.items.allGroups") }}
+        {{ t("campaign.items.allChannels") }}
       </button>
       <button
-        v-for="g in groups"
+        v-for="g in channels"
         :key="g.id"
         type="button"
         class="rounded-full border px-2.5 py-1 text-xs transition-colors"
         :class="
-          groupFilter === g.id
+          channelFilter === g.id
             ? 'border-primary bg-primary text-primary-foreground'
             : 'text-muted-foreground hover:bg-accent'
         "
-        @click="groupFilter = g.id"
+        @click="channelFilter = g.id"
       >
         {{ g.name }}
       </button>
     </div>
 
-    <!-- payer filter chips (below the group row) -->
+    <!-- payer filter chips (below the channel row) -->
     <div v-if="payers.length" class="flex flex-wrap items-center gap-1.5">
       <button
         type="button"
@@ -312,9 +314,9 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
             >×{{ it.quantity }}</span
           >
           <span
-            v-if="groupName(it.groupId)"
+            v-if="channelName(it.channelId)"
             class="rounded-full border border-sky-500/40 px-2 py-px text-[11px] text-sky-700 dark:text-sky-400"
-            >{{ groupName(it.groupId) }}</span
+            >{{ channelName(it.channelId) }}</span
           >
           <span v-if="it.payers.length" class="text-xs text-muted-foreground"
             >{{ t("campaign.items.payer") }}:
@@ -477,11 +479,11 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
               <label class="flex flex-col gap-1 text-xs">
                 {{ t("campaign.items.channel") }}
                 <select
-                  v-model="editForm.groupId"
+                  v-model="editForm.channelId"
                   class="h-8 rounded-md border bg-background px-2 text-sm"
                 >
                   <option value="">—</option>
-                  <option v-for="g in groups" :key="g.id" :value="g.id">
+                  <option v-for="g in channels" :key="g.id" :value="g.id">
                     {{ g.name }}
                   </option>
                 </select>
@@ -566,11 +568,11 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
       <label class="flex flex-col gap-1 text-xs">
         {{ t("campaign.items.channel") }}
         <select
-          v-model="form.groupId"
+          v-model="form.channelId"
           class="h-8 rounded-md border bg-background px-2 text-sm"
         >
           <option value="">—</option>
-          <option v-for="g in groups" :key="g.id" :value="g.id">
+          <option v-for="g in channels" :key="g.id" :value="g.id">
             {{ g.name }}
           </option>
         </select>

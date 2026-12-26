@@ -42,16 +42,16 @@ export interface CollaboratorPublic {
   createdAt?: string;
 }
 
-export interface GroupReviewerPublic {
+export interface ChannelReviewerPublic {
   userId: string;
   name: string;
   email: string;
 }
 
-export interface CampaignGroupPublic {
+export interface CampaignChannelPublic {
   id: number;
   name: string;
-  reviewers: GroupReviewerPublic[];
+  reviewers: ChannelReviewerPublic[];
 }
 
 /** One person who paid for an item; `amount` null = automatic even split (see shared/payers.ts). */
@@ -65,7 +65,7 @@ export interface ItemPayer {
 export interface ItemPublic {
   id: number;
   name: string;
-  groupId: number | null;
+  channelId: number | null;
   /** Who paid for it, in the order they were added. */
   payers: ItemPayer[];
   note: string | null;
@@ -207,9 +207,9 @@ export interface ReviewBody {
 }
 
 /** POST /api/campaigns/:id/invoices/group */
-export interface AssignGroupBody {
+export interface AssignChannelBody {
   invoiceIds?: number[];
-  groupId?: number | null;
+  channelId?: number | null;
 }
 
 /** POST /api/campaigns/:id/transfer + :id/collaborators + groups… */
@@ -217,7 +217,7 @@ export interface EmailBody {
   email?: string;
 }
 
-export interface GroupCreateBody {
+export interface ChannelCreateBody {
   name?: string;
 }
 
@@ -233,7 +233,7 @@ export interface ItemPayerInput {
 
 export interface ItemCreateBody {
   name?: string;
-  groupId?: number | null;
+  channelId?: number | null;
   /** Replaces the whole payer list; absent = untouched, [] = none. */
   payers?: ItemPayerInput[];
   /** Single payer by name — the older shape; used only when `payers` is absent. */
@@ -359,7 +359,7 @@ export interface CampaignDetailResponse extends OkResponse {
   titles: InvoiceTitlePublic[];
   scoped_to_me: boolean;
   invoices: InvoicePublic[];
-  my_group_ids: number[];
+  my_channel_ids: number[];
   total_amount: number;
   has_pending: boolean;
 }
@@ -400,12 +400,12 @@ export interface CollaboratorAddResponse extends OkResponse {
   collaborator: Omit<CollaboratorPublic, "createdAt">;
 }
 
-export interface GroupsResponse extends OkResponse {
-  groups: CampaignGroupPublic[];
+export interface ChannelsResponse extends OkResponse {
+  channels: CampaignChannelPublic[];
 }
 
-export interface GroupCreateResponse extends OkResponse {
-  group: { id: number; name: string };
+export interface ChannelCreateResponse extends OkResponse {
+  channel: { id: number; name: string };
 }
 
 /** DELETE /api/campaigns/:id — body `{ confirm: <campaign name> }`. */

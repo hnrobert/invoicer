@@ -58,12 +58,12 @@ const itemFields = {
     .describe("Replaces the whole payer list; [] removes them all"),
 };
 
-/** The tools say `channel_id`; the service layer's field is `groupId`. */
+/** The tools say `channel_id`; the service layer's field is `channelId`. */
 function withChannel(
   body: Record<string, unknown>,
   channelId: number | null | undefined,
 ): Record<string, unknown> {
-  return channelId === undefined ? body : { ...body, groupId: channelId };
+  return channelId === undefined ? body : { ...body, channelId: channelId };
 }
 
 export function registerItemTools(server: McpServer): void {

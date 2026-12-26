@@ -1,15 +1,14 @@
 // API layer: parse the request, delegate to server/service.
 import { requireCampaignAccess } from "#server/utils/campaign";
-import { removeGroupReviewer } from "#server/service/campaigns/groups.service";
+import { deleteChannel } from "#server/service/campaigns/channels.service";
 
-/** DELETE .../reviewers/:userId — remove a reviewer from a group. */
+/** DELETE /api/campaigns/:id/channels/:channelId — delete a channel. */
 export default defineEventHandler(async (event) => {
   const campaignId = Number(getRouterParam(event, "campaignId"));
-  const groupId = Number(getRouterParam(event, "groupId"));
-  const userId = getRouterParam(event, "userId")!;
+  const channelId = Number(getRouterParam(event, "channelId"));
   const { user, campaign, rights } = await requireCampaignAccess(
     event,
     campaignId,
   );
-  return removeGroupReviewer(user, campaign, rights, groupId, userId);
+  return deleteChannel(user, campaign, rights, channelId);
 });

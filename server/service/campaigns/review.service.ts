@@ -1,7 +1,7 @@
 import { AppDataSource } from "#server/utils/database";
 import { Invoice } from "#server/entities/invoice.entity";
 import type { Campaign } from "#server/entities/campaign.entity";
-import { myReviewGroups, usesSubmitFlow } from "#server/utils/campaign";
+import { myReviewChannels, usesSubmitFlow } from "#server/utils/campaign";
 import { calcTotal, invoiceToPublic } from "#server/utils/serialize";
 import { logAudit } from "#server/utils/audit";
 import { notify } from "#server/utils/notify";
@@ -25,17 +25,18 @@ export async function reviewInvoice(
   body: ReviewBody,
 ): Promise<ReviewResponse> {
   const campaignId = campaign.id;
-  // Group reviewers hold no campaign-wide canReview — they may review only
-  // invoices inside their assigned groups, checked per invoice.
+  // Channel reviewers hold no campaign-wide canReview — they may review only
+  // invoices inside their assigned channels, checked per invoice.
   let mayReview = rights.canReview;
-  if (!mayReview && rights.groupReviewer) {
+  if (!mayReview && rights.channelReviewer) {
     const target = await AppDataSource.getRepository(Invoice).findOneBy({
       id: invoiceId,
       campaignId,
     });
     if (target) {
-      const groups = await myReviewGroups(campaignId, user.id);
-      mayReview = target.groupId != null && groups.includes(target.groupId);
+      const channels = await myReviewChannels(campaignId, user.id);
+      mayReview =
+        target.channelId != null && channels.includes(target.channelId);
     }
   }
   if (!mayReview) {

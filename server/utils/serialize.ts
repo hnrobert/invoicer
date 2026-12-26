@@ -8,7 +8,7 @@ export function invoiceToPublic(r: Invoice): InvoicePublic {
     id: r.id,
     campaignId: r.campaignId,
     uploaderId: r.uploaderId,
-    groupId: r.groupId,
+    channelId: r.channelId,
     itemId: r.itemId,
     kind: r.kind,
     extractedMerchant: r.extractedMerchant,

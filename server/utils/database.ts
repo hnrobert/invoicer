@@ -14,12 +14,12 @@ import { OrgCustomRole } from "../entities/orgCustomRole.entity";
 import { UserEmail } from "../entities/userEmail.entity";
 import { SiteAdmin } from "../entities/siteAdmin.entity";
 import { Passkey } from "../entities/passkey.entity";
-import { CampaignGroup } from "../entities/campaignGroup.entity";
+import { CampaignChannel } from "../entities/campaignChannel.entity";
 import { CampaignItem } from "../entities/campaignItem.entity";
 import { CampaignItemPayer } from "../entities/campaignItemPayer.entity";
 import { AccessToken } from "../entities/accessToken.entity";
 import { OAuthClient } from "../entities/oauthClient.entity";
-import { GroupReviewer } from "../entities/groupReviewer.entity";
+import { ChannelReviewer } from "../entities/channelReviewer.entity";
 import { InvoiceTitle } from "../entities/invoiceTitle.entity";
 import { CampaignTitle } from "../entities/campaignTitle.entity";
 import { migrations } from "../migrations";
@@ -66,12 +66,12 @@ export const AppDataSource = new DataSource({
     UserEmail,
     SiteAdmin,
     Passkey,
-    CampaignGroup,
+    CampaignChannel,
     CampaignItem,
     CampaignItemPayer,
     AccessToken,
     OAuthClient,
-    GroupReviewer,
+    ChannelReviewer,
     InvoiceTitle,
     CampaignTitle,
   ],

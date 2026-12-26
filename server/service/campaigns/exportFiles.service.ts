@@ -10,7 +10,7 @@ import { CampaignItem } from "#server/entities/campaignItem.entity";
 import { CampaignItemPayer } from "#server/entities/campaignItemPayer.entity";
 import { OrgSetting } from "#server/entities/orgSetting.entity";
 import { Jimp } from "jimp";
-import { CampaignGroup } from "#server/entities/campaignGroup.entity";
+import { CampaignChannel } from "#server/entities/campaignChannel.entity";
 import type { Campaign } from "#server/entities/campaign.entity";
 import { usesSubmitFlow } from "#server/utils/campaign";
 import { calcTotal } from "#server/utils/serialize";
@@ -179,11 +179,11 @@ async function buildClaimRows(
     where: { campaignId },
     order: { id: "asc" },
   });
-  const groups = await AppDataSource.getRepository(CampaignGroup).find({
+  const channels = await AppDataSource.getRepository(CampaignChannel).find({
     where: { campaignId },
   });
-  const groupName = (gid: number | null) =>
-    gid == null ? null : (groups.find((g) => g.id === gid)?.name ?? null);
+  const channelName = (gid: number | null) =>
+    gid == null ? null : (channels.find((g) => g.id === gid)?.name ?? null);
   // who paid for each item, for the note column
   const payerRows = items.length
     ? await AppDataSource.getRepository(CampaignItemPayer).find({
@@ -206,8 +206,8 @@ async function buildClaimRows(
   const claimedInvoiceIds = new Set<number>();
   for (const it of items) {
     const mine = invoices.filter((i) => i.itemId === it.id);
-    // Group-scoped exports pass a filtered invoice list — items with no
-    // invoice in scope (including other groups' 待补票 rows) stay out.
+    // Channel-scoped exports pass a filtered invoice list — items with no
+    // invoice in scope (including other channels' 待补票 rows) stay out.
     if (!mine.length) continue;
     mine.forEach((i) => claimedInvoiceIds.add(i.id));
     const formal = mine.filter(
@@ -243,7 +243,7 @@ async function buildClaimRows(
       note: [payerNote, it.note ?? "", formal.length ? "" : "待补票"]
         .filter(Boolean)
         .join(" · "),
-      channel: groupName(it.groupId),
+      channel: channelName(it.channelId),
     });
   }
   for (const i of invoices) {
@@ -263,7 +263,7 @@ async function buildClaimRows(
       quantity: qty2 != null && Number.isFinite(qty2) ? String(qty2) : "1",
       unitPrice: unitPriceOf(amt, qty2),
       note: "",
-      channel: groupName(i.groupId),
+      channel: channelName(i.channelId),
     });
   }
   return rows;
@@ -488,7 +488,7 @@ export async function exportCampaign(
   campaign: Campaign,
   rights: CampaignRights,
   format: ExportFormat,
-  groupId: number | null = null,
+  channelId: number | null = null,
   opts: { status?: string; q?: string } = {},
 ): Promise<{
   body: BlobPart;
@@ -507,24 +507,24 @@ export async function exportCampaign(
     where: { campaignId },
     order: { id: "asc" },
   });
-  if (groupId != null) {
-    // Group scope: invoices attached to an item belong to THAT item's group
-    // (their own groupId is stale once attached) — only UNATTACHED invoices
-    // fall back to their own groupId. An `||` here leaked attached-to-other-
-    // group receipts into scoped exports as phantom blank claim rows.
-    const groupItems = await AppDataSource.getRepository(CampaignItem).find({
-      where: { campaignId, groupId },
+  if (channelId != null) {
+    // Channel scope: invoices attached to an item belong to THAT item's channel
+    // (their own channelId is stale once attached) — only UNATTACHED invoices
+    // fall back to their own channelId. An `||` here leaked attached-to-other-
+    // channel receipts into scoped exports as phantom blank claim rows.
+    const channelItems = await AppDataSource.getRepository(CampaignItem).find({
+      where: { campaignId, channelId },
     });
-    const ids = new Set(groupItems.map((i) => i.id));
+    const ids = new Set(channelItems.map((i) => i.id));
     invoices = invoices.filter((i) =>
-      i.itemId != null ? ids.has(i.itemId) : i.groupId === groupId,
+      i.itemId != null ? ids.has(i.itemId) : i.channelId === channelId,
     );
   }
 
   // View filters (?status= / ?q=) mirror the files tab's filter bar: the
   // csv/xlsx/zip exports ship exactly the rows the user was looking at.
   // The claim formats ignore them — claim rows are item-based and a status
-  // subset would produce a meaningless claim form (the group scope above
+  // subset would produce a meaningless claim form (the channel scope above
   // still applies to everything).
   const fileInvoices = invoices.filter(
     (i) =>
@@ -754,7 +754,7 @@ export async function exportCampaign(
 
     // 2) invoice files / order screenshots in separate folders (zip naming rules)
     // Numbering follows the EXPORT SCOPE (items with a file in this invoice
-    // list, id-ascending — the claim rows' order), so a group-scoped package
+    // list, id-ascending — the claim rows' order), so a channel-scoped package
     // starts at 01 instead of the campaign-wide item index.
     const allItems = await AppDataSource.getRepository(CampaignItem).find({
       where: { campaignId },

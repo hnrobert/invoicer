@@ -33,30 +33,6 @@ export function toMcpError(e: unknown): McpError {
 }
 
 /**
- * The service layer calls a channel a "group"; the tools' results do not.
- * Keys are renamed at the edge, so nothing inside the services has to.
- */
-const CHANNEL_KEYS: Record<string, string> = {
-  groupId: "channelId",
-  group_id: "channel_id",
-  groups: "channels",
-  group: "channel",
-  groupName: "channelName",
-  my_group_ids: "my_channel_ids",
-  groupReviewer: "channelReviewer",
-};
-function inChannelTerms(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(inChannelTerms);
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value))
-      out[CHANNEL_KEYS[k] ?? k] = inChannelTerms(v);
-    return out;
-  }
-  return value;
-}
-
-/**
  * Register a tool whose handler returns plain data. The data comes back as
  * JSON text and, when it is an object, as structured content too.
  */
@@ -90,7 +66,7 @@ export function tool<Schema extends ZodRawShapeCompat>(
     (async (args: ShapeOutput<Schema>): Promise<CallToolResult> => {
       let data: unknown;
       try {
-        data = inChannelTerms(await handler(args));
+        data = await handler(args);
       } catch (e) {
         throw toMcpError(e);
       }
