@@ -54,12 +54,20 @@ export interface CampaignGroupPublic {
   reviewers: GroupReviewerPublic[];
 }
 
+/** One person who paid for an item; `amount` null = automatic even split (see shared/payers.ts). */
+export interface ItemPayer {
+  userId: string | null;
+  name: string;
+  amount: number | null;
+}
+
 /** A reimbursement item (报销条目) — one project with attached invoices. */
 export interface ItemPublic {
   id: number;
   name: string;
   groupId: number | null;
-  payer: string | null;
+  /** Who paid for it, in the order they were added. */
+  payers: ItemPayer[];
   note: string | null;
   /** Item count (数量), stored separately from the name. */
   quantity: number | null;
@@ -214,9 +222,21 @@ export interface GroupCreateBody {
 }
 
 /** POST /api/campaigns/:id/items */
+export interface ItemPayerInput {
+  /** Organisation member picked; null when the name was typed. */
+  userId?: string | null;
+  /** Real name for the claim form; filled from the member when empty. */
+  name?: string;
+  /** This person's part; omitted = automatic even split. */
+  amount?: number | string | null;
+}
+
 export interface ItemCreateBody {
   name?: string;
   groupId?: number | null;
+  /** Replaces the whole payer list; absent = untouched, [] = none. */
+  payers?: ItemPayerInput[];
+  /** Single payer by name — the older shape; used only when `payers` is absent. */
   payer?: string;
   note?: string;
   quantity?: number | null;

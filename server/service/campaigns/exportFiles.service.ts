@@ -3,9 +3,11 @@ import { resolve } from "node:path";
 import ExcelJS from "exceljs";
 import { fillClaimDocx } from "#server/utils/claimDocx";
 import AdmZip from "adm-zip";
+import { In } from "typeorm";
 import { AppDataSource } from "#server/utils/database";
 import { Invoice } from "#server/entities/invoice.entity";
 import { CampaignItem } from "#server/entities/campaignItem.entity";
+import { CampaignItemPayer } from "#server/entities/campaignItemPayer.entity";
 import { OrgSetting } from "#server/entities/orgSetting.entity";
 import { Jimp } from "jimp";
 import { CampaignGroup } from "#server/entities/campaignGroup.entity";
@@ -15,6 +17,7 @@ import { calcTotal } from "#server/utils/serialize";
 import { sqlAll, sqlGet } from "#server/utils/auth";
 import { logAudit } from "#server/utils/audit";
 import { storage } from "#server/utils/storage";
+import { payersNote } from "#shared/payers";
 import type { AuthUser, CampaignRights } from "#shared/types";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -181,6 +184,15 @@ async function buildClaimRows(
   });
   const groupName = (gid: number | null) =>
     gid == null ? null : (groups.find((g) => g.id === gid)?.name ?? null);
+  // who paid for each item, for the note column
+  const payerRows = items.length
+    ? await AppDataSource.getRepository(CampaignItemPayer).find({
+        where: { itemId: In(items.map((i) => i.id)) },
+        order: { id: "asc" },
+      })
+    : [];
+  const payersOf = (itemId: number) =>
+    payerRows.filter((p) => p.itemId === itemId);
   const rows: {
     no: number;
     receiptItem: string;
@@ -204,6 +216,11 @@ async function buildClaimRows(
     const sum = formal.reduce((s, i) => s + (amountOf(i) ?? 0), 0);
     const main = formal[0] ?? mine[0];
     const amount = formal.length ? Math.round(sum * 100) / 100 : null;
+    // "垫付人: 张三 ¥100.00 · 李四 ¥56.20" — parts not typed are the even split
+    const itemPayers = payersOf(it.id);
+    const payerNote = itemPayers.length
+      ? `垫付人: ${payersNote(itemPayers, amount)}`
+      : "";
     // Prefer the stored quantity column; fall back to name/text scraping.
     const qty = it.quantity ?? quantityOf(it.name, main?.rawText ?? null);
     // *品类*品名 from ANY of the item's invoices — OCR garbles one invoice's
@@ -223,11 +240,7 @@ async function buildClaimRows(
       amount,
       quantity: qty != null && Number.isFinite(qty) ? String(qty) : "1",
       unitPrice: unitPriceOf(amount, qty),
-      note: [
-        it.payer ? `垫付人: ${it.payer}` : "",
-        it.note ?? "",
-        formal.length ? "" : "待补票",
-      ]
+      note: [payerNote, it.note ?? "", formal.length ? "" : "待补票"]
         .filter(Boolean)
         .join(" · "),
       channel: groupName(it.groupId),

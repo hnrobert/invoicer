@@ -16,6 +16,7 @@ import { SiteAdmin } from "../entities/siteAdmin.entity";
 import { Passkey } from "../entities/passkey.entity";
 import { CampaignGroup } from "../entities/campaignGroup.entity";
 import { CampaignItem } from "../entities/campaignItem.entity";
+import { CampaignItemPayer } from "../entities/campaignItemPayer.entity";
 import { GroupReviewer } from "../entities/groupReviewer.entity";
 import { InvoiceTitle } from "../entities/invoiceTitle.entity";
 import { CampaignTitle } from "../entities/campaignTitle.entity";
@@ -65,6 +66,7 @@ export const AppDataSource = new DataSource({
     Passkey,
     CampaignGroup,
     CampaignItem,
+    CampaignItemPayer,
     GroupReviewer,
     InvoiceTitle,
     CampaignTitle,

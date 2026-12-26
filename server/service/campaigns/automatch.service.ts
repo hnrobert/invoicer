@@ -429,7 +429,6 @@ export async function autoMatchItems(campaignId: number): Promise<void> {
       campaignId,
       name,
       groupId: null,
-      payer: null,
       note: null,
     });
     await repo.update(

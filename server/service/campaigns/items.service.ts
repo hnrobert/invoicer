@@ -1,14 +1,19 @@
 import { In } from "typeorm";
 import { AppDataSource } from "#server/utils/database";
 import { CampaignItem } from "#server/entities/campaignItem.entity";
+import { CampaignItemPayer } from "#server/entities/campaignItemPayer.entity";
 import { CampaignGroup } from "#server/entities/campaignGroup.entity";
 import { Invoice } from "#server/entities/invoice.entity";
 import type { Campaign } from "#server/entities/campaign.entity";
+import { isOrgMember } from "#server/utils/campaign";
+import { sqlGet } from "#server/utils/auth";
 import { logAudit } from "#server/utils/audit";
+import { payersOverTotal } from "#shared/payers";
 import type {
   AssignItemBody,
   ItemCreateBody,
   ItemMutationResponse,
+  ItemPayer,
   ItemPublic,
   ItemsResponse,
   OkResponse,
@@ -21,37 +26,83 @@ function requireManage(rights: CampaignRights): void {
   }
 }
 
+/** A payer row as stored — the item id is added on insert. */
+type PayerRow = Pick<CampaignItemPayer, "userId" | "name" | "amount">;
+
+/**
+ * Rollups of one item over its attached files. Only FORMAL INVOICES count
+ * toward the actual total — an attached order screenshot / quotation repeats
+ * the same purchase and exists for reconciliation, summing both would double
+ * the item.
+ */
+function rollupOf(mine: Invoice[]) {
+  const countedAmount = (
+    r: Pick<Invoice, "extractedAmount" | "manualAmount">,
+  ) => r.manualAmount ?? r.extractedAmount;
+  const sum = (xs: (number | null)[]) => {
+    const ys = xs.filter((a): a is number => a != null);
+    return ys.length
+      ? Math.round(ys.reduce((s, a) => s + a, 0) * 100) / 100
+      : null;
+  };
+  return {
+    actualTotal: sum(
+      mine.filter((r) => r.kind === "invoice").map(countedAmount),
+    ),
+    evidenceTotal: sum(
+      mine.filter((r) => r.kind !== "invoice").map(countedAmount),
+    ),
+    invoiceCount: mine.length,
+    hasInvoice: mine.some((r) => r.kind === "invoice"),
+    hasEvidence: mine.some((r) => r.kind !== "invoice"),
+  };
+}
+
 function toPublic(
   it: CampaignItem,
-  actualTotal: number | null,
-  evidenceTotal: number | null,
-  invoiceCount: number,
-  hasInvoice = invoiceCount > 0,
-  hasEvidence = false,
+  payers: ItemPayer[],
+  mine: Invoice[],
 ): ItemPublic {
+  const r = rollupOf(mine);
   return {
     id: it.id,
     name: it.name,
     groupId: it.groupId,
-    payer: it.payer,
+    payers,
     note: it.note,
     quantity: it.quantity,
     requireInvoice: it.requireInvoice,
     requireEvidence: it.requireEvidence,
-    actualTotal,
-    evidenceTotal,
-    hasInvoice,
-    hasEvidence,
-    invoiceCount,
+    actualTotal: r.actualTotal,
+    evidenceTotal: r.evidenceTotal,
+    hasInvoice: r.hasInvoice,
+    hasEvidence: r.hasEvidence,
+    invoiceCount: r.invoiceCount,
   };
 }
 
-/**
- * Counted amount of one invoice for item rollups — the recognized amount
- * falling back to the operator-entered one, mirroring calcTotal/sumRows.
- */
-function countedAmount(r: Pick<Invoice, "extractedAmount" | "manualAmount">) {
-  return r.manualAmount ?? r.extractedAmount;
+const toPayer = (p: CampaignItemPayer): ItemPayer => ({
+  userId: p.userId,
+  name: p.name,
+  amount: p.amount,
+});
+
+/** The payers of many items at once, by item id, in the order they were added. */
+async function payersByItem(
+  itemIds: number[],
+): Promise<Map<number, ItemPayer[]>> {
+  const map = new Map<number, ItemPayer[]>();
+  if (!itemIds.length) return map;
+  const rows = await AppDataSource.getRepository(CampaignItemPayer).find({
+    where: { itemId: In(itemIds) },
+    order: { id: "asc" },
+  });
+  for (const r of rows) {
+    const list = map.get(r.itemId) ?? [];
+    list.push(toPayer(r));
+    map.set(r.itemId, list);
+  }
+  return map;
 }
 
 /**
@@ -70,36 +121,16 @@ export async function listItems(campaignId: number): Promise<ItemsResponse> {
         where: { itemId: In(ids) },
       })
     : [];
+  const payers = await payersByItem(ids);
   return {
     ok: true,
-    items: items.map((it) => {
-      const mine = attached.filter((r) => r.itemId === it.id);
-      // Only FORMAL INVOICES count toward the item's actual total — an
-      // attached order screenshot / quotation repeats the same purchase and
-      // exists for reconciliation, summing both would double the item.
-      const counted = mine
-        .filter((r) => r.kind === "invoice")
-        .map(countedAmount)
-        .filter((a): a is number => a != null);
-      // Evidence amounts (order screenshots etc.) — the reconciliation
-      // counterpart shown next to the invoice total.
-      const evidence = mine
-        .filter((r) => r.kind !== "invoice")
-        .map(countedAmount)
-        .filter((a): a is number => a != null);
-      return toPublic(
+    items: items.map((it) =>
+      toPublic(
         it,
-        counted.length
-          ? Math.round(counted.reduce((s, a) => s + a, 0) * 100) / 100
-          : null,
-        evidence.length
-          ? Math.round(evidence.reduce((s, a) => s + a, 0) * 100) / 100
-          : null,
-        mine.length,
-        mine.some((r) => r.kind === "invoice"),
-        mine.some((r) => r.kind !== "invoice"),
-      );
-    }),
+        payers.get(it.id) ?? [],
+        attached.filter((r) => r.itemId === it.id),
+      ),
+    ),
   };
 }
 
@@ -129,35 +160,118 @@ async function validateGroupId(
   }
 }
 
-async function savedItem(it: CampaignItem): Promise<ItemMutationResponse> {
+/**
+ * Check the payers sent for an item. A picked member must belong to the
+ * campaign's organisation and lends their account name when none was typed;
+ * a typed amount is a number of yuan ≥ 0, and none means the automatic even
+ * split (shared/payers.ts). Names are unique within the item — the filter and
+ * the claim form address a payer by name.
+ */
+async function normalizePayers(
+  raw: unknown,
+  campaign: Campaign,
+): Promise<PayerRow[]> {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.length > 20) {
+    throw createError({ statusCode: 400, statusMessage: "Too many payers" });
+  }
+  const out: PayerRow[] = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object") continue;
+    const input = p as NonNullable<ItemCreateBody["payers"]>[number];
+    const userId =
+      typeof input.userId === "string" && input.userId ? input.userId : null;
+    let name =
+      typeof input.name === "string" ? input.name.trim().slice(0, 40) : "";
+    if (userId) {
+      if (
+        !campaign.organizationId ||
+        !(await isOrgMember(campaign.organizationId, userId))
+      ) {
+        throw createError({
+          statusCode: 403,
+          statusMessage: "Payer is not a member",
+        });
+      }
+      if (!name) {
+        const m = await sqlGet<{ displayName: string | null; name: string }>(
+          'SELECT u."displayName" AS "displayName", u."name" AS "name" FROM member m JOIN "user" u ON u."id" = m."userId" WHERE m."organizationId" = $1 AND m."userId" = $2',
+          [campaign.organizationId, userId],
+        );
+        name = (m?.displayName || m?.name || "").slice(0, 40);
+      }
+    }
+    if (!name) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Payer name is required",
+      });
+    }
+    if (out.some((o) => o.name === name)) {
+      throw createError({ statusCode: 400, statusMessage: "Duplicate payer" });
+    }
+    const a = input.amount;
+    let amount: number | null = null;
+    if (a != null && a !== "") {
+      amount = Number(a);
+      if (!Number.isFinite(amount) || amount < 0) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: "Invalid payer amount",
+        });
+      }
+      amount = Math.round(amount * 100) / 100;
+    }
+    out.push({ userId, name, amount });
+  }
+  return out;
+}
+
+/** The payers to store with an item, or undefined when the body leaves them alone. */
+async function payersFrom(
+  body: ItemCreateBody | undefined,
+  campaign: Campaign,
+): Promise<PayerRow[] | undefined> {
+  if (body && "payers" in body) return normalizePayers(body.payers, campaign);
+  // the older single-payer shape
+  if (body && "payer" in body) {
+    const name = (body.payer ?? "").trim().slice(0, 40);
+    return name ? [{ userId: null, name, amount: null }] : [];
+  }
+  return undefined;
+}
+
+/** The typed amounts may not add up to more than the item's actual total. */
+function checkPayerTotal(payers: PayerRow[], total: number | null): void {
+  if (payersOverTotal(payers, total)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Payer amounts exceed the item total",
+    });
+  }
+}
+
+/** Save an item, replacing its payers when new ones were given, and return it with rollups. */
+async function savedItem(
+  it: CampaignItem,
+  payers?: PayerRow[],
+): Promise<ItemMutationResponse> {
   await validateGroupId(it.campaignId, it.groupId);
-  const saved = await AppDataSource.getRepository(CampaignItem).save(it);
+  const saved = await AppDataSource.transaction(async (em) => {
+    const s = await em.getRepository(CampaignItem).save(it);
+    if (payers) {
+      const repo = em.getRepository(CampaignItemPayer);
+      await repo.delete({ itemId: s.id });
+      if (payers.length)
+        await repo.insert(payers.map((p) => ({ ...p, itemId: s.id })));
+    }
+    return s;
+  });
   const mine = await AppDataSource.getRepository(Invoice).find({
     where: { itemId: saved.id },
   });
-  const counted = mine
-    .filter((r) => r.kind === "invoice")
-    .map(countedAmount)
-    .filter((a): a is number => a != null);
-  const evidence = mine
-    .filter((r) => r.kind !== "invoice")
-    .map(countedAmount)
-    .filter((a): a is number => a != null);
-  return {
-    ok: true,
-    item: toPublic(
-      saved,
-      counted.length
-        ? Math.round(counted.reduce((s, a) => s + a, 0) * 100) / 100
-        : null,
-      evidence.length
-        ? Math.round(evidence.reduce((s, a) => s + a, 0) * 100) / 100
-        : null,
-      mine.length,
-      mine.some((r) => r.kind === "invoice"),
-      mine.some((r) => r.kind !== "invoice"),
-    ),
-  };
+  const stored = (await payersByItem([saved.id])).get(saved.id) ?? [];
+  return { ok: true, item: toPublic(saved, stored, mine) };
 }
 
 /** Create an item (manager only). */
@@ -179,19 +293,22 @@ export async function createItem(
   if (dup) {
     throw createError({ statusCode: 400, statusMessage: "Name exists" });
   }
-  const res = await savedItem({
-    campaignId: campaign.id,
-    name,
-    groupId: body?.groupId == null ? null : Number(body.groupId),
-    payer: (body?.payer ?? "").trim().slice(0, 40) || null,
-    note: (body?.note ?? "").trim().slice(0, 200) || null,
-    requireInvoice: body?.requireInvoice !== false,
-    requireEvidence: body?.requireEvidence !== false,
-    quantity:
-      body?.quantity == null || !Number.isFinite(Number(body.quantity))
-        ? null
-        : Math.trunc(Number(body.quantity)),
-  } as CampaignItem);
+  const payers = (await payersFrom(body, campaign)) ?? [];
+  const res = await savedItem(
+    {
+      campaignId: campaign.id,
+      name,
+      groupId: body?.groupId == null ? null : Number(body.groupId),
+      note: (body?.note ?? "").trim().slice(0, 200) || null,
+      requireInvoice: body?.requireInvoice !== false,
+      requireEvidence: body?.requireEvidence !== false,
+      quantity:
+        body?.quantity == null || !Number.isFinite(Number(body.quantity))
+          ? null
+          : Math.trunc(Number(body.quantity)),
+    } as CampaignItem,
+    payers,
+  );
   logAudit({
     organizationId: campaign.organizationId,
     campaignId: campaign.id,
@@ -220,8 +337,6 @@ export async function updateItem(
     it.name = name;
   }
   if ("groupId" in (body ?? {})) it.groupId = body?.groupId ?? null;
-  if ("payer" in (body ?? {}))
-    it.payer = (body?.payer ?? "").trim().slice(0, 40) || null;
   if ("note" in (body ?? {}))
     it.note = (body?.note ?? "").trim().slice(0, 200) || null;
   if ("requireInvoice" in (body ?? {}))
@@ -234,7 +349,14 @@ export async function updateItem(
       body?.quantity == null || !Number.isFinite(Number(body.quantity))
         ? null
         : Math.trunc(Number(body.quantity));
-  const res = await savedItem(it);
+  const payers = await payersFrom(body, campaign);
+  if (payers) {
+    const mine = await AppDataSource.getRepository(Invoice).find({
+      where: { itemId },
+    });
+    checkPayerTotal(payers, rollupOf(mine).actualTotal);
+  }
+  const res = await savedItem(it, payers);
   logAudit({
     organizationId: campaign.organizationId,
     campaignId: campaign.id,
@@ -258,7 +380,10 @@ export async function deleteItem(
     { itemId },
     { itemId: null },
   );
-  await AppDataSource.getRepository(CampaignItem).delete({ id: itemId });
+  await AppDataSource.transaction(async (em) => {
+    await em.getRepository(CampaignItemPayer).delete({ itemId });
+    await em.getRepository(CampaignItem).delete({ id: itemId });
+  });
   logAudit({
     organizationId: campaign.organizationId,
     campaignId: campaign.id,

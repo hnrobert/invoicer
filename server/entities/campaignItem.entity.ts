@@ -28,10 +28,6 @@ export class CampaignItem {
   @Column({ name: "group_id", type: "integer", nullable: true })
   groupId!: number | null;
 
-  /** Who paid out of pocket (垫付人). */
-  @Column({ type: "text", nullable: true })
-  payer!: string | null;
-
   @Column({ type: "text", nullable: true })
   note!: string | null;
 

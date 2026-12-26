@@ -4,7 +4,8 @@
 // files attach as attributes. No budget concept anywhere. Pure view + forms:
 // all state/API calls live in the parent (CampaignDetail) so the files-tab
 // row selects share one source.
-import type { ItemCreateBody, ItemPublic } from "#shared/api";
+import type { ItemCreateBody, ItemPayer, ItemPublic } from "#shared/api";
+import { payerShares, payersNote } from "#shared/payers";
 import type { InvoicePublic } from "#shared/types";
 
 const { t } = useI18n();
@@ -57,7 +58,8 @@ function amountMismatch(it: ItemPublic): { inv: number; ev: number } | null {
 // the exports share the same scope.
 const groupFilter = defineModel<number | "all">("group", { default: "all" });
 // payer filter: second chip row — each badge shows the person's advance
-// total (their items' actual totals), right inside the badge (?payer=).
+// total in this view, right inside the badge (?payer=). A part left to the
+// automatic split counts as that split.
 const payerFilter = defineModel<string | "all">("payer", { default: "all" });
 const payers = computed(() => {
   // scoped to the current group filter — the badges answer "who advanced
@@ -67,10 +69,9 @@ const payers = computed(() => {
       ? props.items
       : props.items.filter((i) => i.groupId === groupFilter.value);
   const totals = new Map<string, number>();
-  for (const it of scope) {
-    if (!it.payer) continue;
-    totals.set(it.payer, (totals.get(it.payer) ?? 0) + (it.actualTotal ?? 0));
-  }
+  for (const it of scope)
+    for (const p of payerShares(it.payers, it.actualTotal))
+      totals.set(p.name, (totals.get(p.name) ?? 0) + (p.amount ?? 0));
   return [...totals.entries()]
     .map(([name, total]) => ({
       name,
@@ -82,7 +83,8 @@ const filteredItems = computed(() =>
   props.items.filter(
     (i) =>
       (groupFilter.value === "all" || i.groupId === groupFilter.value) &&
-      (payerFilter.value === "all" || i.payer === payerFilter.value),
+      (payerFilter.value === "all" ||
+        i.payers.some((p) => p.name === payerFilter.value)),
   ),
 );
 const sumActual = computed(() => {
@@ -100,7 +102,7 @@ const sumActual = computed(() => {
 interface ItemForm {
   name: string;
   groupId: number | "";
-  payer: string;
+  payers: ItemPayer[];
   note: string;
   quantity: string | number;
   requireInvoice: boolean;
@@ -109,7 +111,7 @@ interface ItemForm {
 const blankForm = (): ItemForm => ({
   name: "",
   groupId: "",
-  payer: "",
+  payers: [],
   note: "",
   quantity: "",
   requireInvoice: true,
@@ -118,7 +120,7 @@ const blankForm = (): ItemForm => ({
 const formOf = (it: ItemPublic): ItemForm => ({
   name: it.name,
   groupId: it.groupId ?? "",
-  payer: it.payer ?? "",
+  payers: it.payers.map((p) => ({ ...p })),
   note: it.note ?? "",
   requireInvoice: it.requireInvoice !== false,
   requireEvidence: it.requireEvidence !== false,
@@ -127,7 +129,8 @@ const formOf = (it: ItemPublic): ItemForm => ({
 const payloadOf = (f: ItemForm): ItemCreateBody => ({
   name: f.name,
   groupId: f.groupId === "" ? null : Number(f.groupId),
-  payer: f.payer,
+  // the whole list, every time: a payer removed in the form must go
+  payers: f.payers.map((p) => ({ ...p })),
   note: f.note,
   requireInvoice: f.requireInvoice,
   requireEvidence: f.requireEvidence,
@@ -313,8 +316,9 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
             class="rounded-full border border-sky-500/40 px-2 py-px text-[11px] text-sky-700 dark:text-sky-400"
             >{{ groupName(it.groupId) }}</span
           >
-          <span v-if="it.payer" class="text-xs text-muted-foreground"
-            >{{ t("campaign.items.payer") }}: {{ it.payer }}</span
+          <span v-if="it.payers.length" class="text-xs text-muted-foreground"
+            >{{ t("campaign.items.payer") }}:
+            {{ payersNote(it.payers, it.actualTotal) }}</span
           >
           <span
             v-else
@@ -484,7 +488,11 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
               </label>
               <label class="flex flex-col gap-1 text-xs sm:col-span-2">
                 {{ t("campaign.items.payer") }}
-                <PayerSelect v-model="editForm.payer" :org-id="orgId" />
+                <PayerPicker
+                  v-model="editForm.payers"
+                  :org-id="orgId"
+                  :total="it.actualTotal"
+                />
               </label>
               <label class="flex flex-col gap-1 text-xs sm:col-span-3">
                 {{ t("campaign.items.note") }}
@@ -567,9 +575,9 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
           </option>
         </select>
       </label>
-      <label class="flex w-72 flex-col gap-1 text-xs">
+      <label class="flex min-w-80 flex-col gap-1 text-xs">
         {{ t("campaign.items.payer") }}
-        <PayerSelect v-model="form.payer" :org-id="orgId" />
+        <PayerPicker v-model="form.payers" :org-id="orgId" :total="null" />
       </label>
       <label class="flex min-w-40 flex-1 flex-col gap-1 text-xs">
         {{ t("campaign.items.note") }}
