@@ -343,6 +343,26 @@
   },
 
   // ── OAuth return page ────────────────────────────────────────
+  oauthConsent: {
+    title: "“{name}” wants to access your account",
+    unknownClient: "An MCP client",
+    lead: "It connects to this site over MCP. If you allow it, it can act as you:",
+    perm: {
+      campaigns: "View, create and change campaigns",
+      files: "Upload, view and delete reimbursement files",
+      items: "Manage items, payers and invoice titles",
+      review: "Review and export",
+    },
+    note: "The access lasts 30 days, then you sign in again. Revoke it any time under Settings → Access tokens.",
+    allow: "Allow",
+    deny: "Deny",
+    signedInAs: "Signed in as {name}",
+    back: "Back to the home page",
+    errors: {
+      invalid: "This authorization request is not valid. Start again from the client.",
+      denied: "You denied this request.",
+    },
+  },
   oauthCallback: {
     title: "Signing in",
     working: "Finishing sign-in…",

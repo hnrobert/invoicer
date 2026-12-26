@@ -78,10 +78,13 @@ async function main(): Promise<void> {
   console.log(
     `     ${tools.tools.length} tools: ${tools.tools.map((t) => t.name).join(", ")}`,
   );
-  const denied = await call(a.client, "list_campaigns");
+  // not a tool error but HTTP 401: what makes a client open the browser
+  const denied = await call(a.client, "list_campaigns").catch(
+    (e: Error & { code?: number }) => e,
+  );
   check(
-    isErr(denied) && /Not signed in/.test(errText(denied)),
-    "a tool before login explains how to sign in",
+    denied instanceof Error && denied.code === 401,
+    "a tool before login is refused with HTTP 401",
   );
   // an unknown account, so repeated runs do not lock the real one
   const bad = await call(a.client, "login", {

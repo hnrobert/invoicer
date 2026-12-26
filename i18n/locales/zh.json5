@@ -341,6 +341,26 @@
   },
 
   // ── OAuth 回跳页 ─────────────────────────────────────────────
+  oauthConsent: {
+    title: "「{name}」请求访问你的账号",
+    unknownClient: "一个 MCP 客户端",
+    lead: "它通过 MCP 连接本站。允许后，它可以代表你：",
+    perm: {
+      campaigns: "查看、创建和修改活动",
+      files: "上传、查看和删除报销文件",
+      items: "管理报销条目、付款人和开票抬头",
+      review: "审核并导出",
+    },
+    note: "授权有效 30 天，之后需要重新登录。可以随时在「设置 → 访问令牌」里吊销。",
+    allow: "允许",
+    deny: "拒绝",
+    signedInAs: "当前登录：{name}",
+    back: "返回首页",
+    errors: {
+      invalid: "这个授权请求无效，请回到客户端重新发起。",
+      denied: "你拒绝了这次授权。",
+    },
+  },
   oauthCallback: {
     title: "登录中",
     working: "正在完成登录…",

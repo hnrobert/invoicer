@@ -57,7 +57,7 @@ onMounted(async () => {
       await refreshOrgs().catch(() => {});
       toast.success(t("oauthCallback.welcome", { name: user.value.name }));
       state.value = "done";
-      navigateTo(destination.value, { replace: true });
+      await continueTo(destination.value);
     } else {
       // No session and no error code — treat as an unknown failure.
       errorCode.value = "unknown";

@@ -18,6 +18,7 @@ import { CampaignGroup } from "../entities/campaignGroup.entity";
 import { CampaignItem } from "../entities/campaignItem.entity";
 import { CampaignItemPayer } from "../entities/campaignItemPayer.entity";
 import { AccessToken } from "../entities/accessToken.entity";
+import { OAuthClient } from "../entities/oauthClient.entity";
 import { GroupReviewer } from "../entities/groupReviewer.entity";
 import { InvoiceTitle } from "../entities/invoiceTitle.entity";
 import { CampaignTitle } from "../entities/campaignTitle.entity";
@@ -69,6 +70,7 @@ export const AppDataSource = new DataSource({
     CampaignItem,
     CampaignItemPayer,
     AccessToken,
+    OAuthClient,
     GroupReviewer,
     InvoiceTitle,
     CampaignTitle,

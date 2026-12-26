@@ -228,18 +228,33 @@ campaigns, upload invoice files, read the recognition results, manage items
 and payers, review, export. The endpoint is `https://<host>/mcp` (Streamable
 HTTP).
 
-**Connect with an access token** (recommended — no password in the
-conversation). Create one under **Settings → 访问令牌 (Access tokens)**, then:
+**Sign in through the browser** (how Claude Code and other MCP clients do it):
+
+```bash
+claude mcp add --transport http invoicer https://invoicer.hnrobert.space/mcp
+```
+
+Add the server with no credentials. The first tool call that needs you is
+refused with `401`, which starts the standard MCP authorization (OAuth 2.1
+authorization code with PKCE): the client registers itself
+(`/oauth/register`), opens the site in your browser, you sign in and click
+**允许** once, and the client receives a token that lasts 30 days. The token
+is a personal access token of yours — listed and revocable under
+**Settings → 访问令牌**. Discovery is through
+`/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server`.
+
+**Or connect with a token you create yourself** (no browser round-trip):
+create one under **Settings → 访问令牌 (Access tokens)**, then:
 
 ```bash
 claude mcp add --transport http invoicer https://invoicer.hnrobert.space/mcp \
   --header "Authorization: Bearer inv_…"
 ```
 
-Other clients take the same URL and header. A token has the same rights as
-you; revoke it in Settings whenever. The same header works on the ordinary
-API, which is how to upload real files without pushing their bytes through
-the model:
+A token has the same rights as you; revoke it in Settings whenever. The same
+header works on the ordinary API, which is how to upload real files without
+pushing their bytes through the model:
 
 ```bash
 curl -H "Authorization: Bearer inv_…" \
@@ -249,9 +264,10 @@ curl -H "Authorization: Bearer inv_…" https://invoicer.hnrobert.space/api/camp
 # repeat until "has_pending": false, then read invoices[]
 ```
 
-**Or sign in inside MCP**: a client that keeps the MCP session can call the
-`login` tool with the site username (or e-mail) and password. That sign-in
-lasts for the connection only and is lost on a restart.
+**Or sign in inside MCP** (for clients without browser authorization): a
+client that keeps the MCP session can call the `login` tool with the site
+username (or e-mail) and password. That sign-in lasts for the connection only
+and is lost on a restart.
 
 Tools (snake_case arguments, same names as the API fields):
 

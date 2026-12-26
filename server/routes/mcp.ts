@@ -28,9 +28,10 @@ function ensureSweeper(ttlMs: number): void {
 }
 
 /**
- * Who is calling: the Bearer token when it is a valid access token (any
- * other Bearer value, e.g. an OAuth token, is ignored), else the sign-in
- * made with `login` on this connection, else nobody.
+ * Who is calling: the Bearer token when it is a valid access token, else the
+ * sign-in made with `login` on this connection, else nobody. A Bearer value
+ * that did not authenticate is not an error here — the caller is anonymous,
+ * and the 401 below says whether a token was refused.
  */
 async function resolveAuth(
   event: Parameters<typeof bearerFromHeader>[0],
@@ -50,15 +51,67 @@ async function resolveAuth(
   return null;
 }
 
+/** Tools a caller may use without signing in; every other tool needs a user. */
+const ANONYMOUS_TOOLS = new Set(["whoami", "login", "logout"]);
+
+interface RpcMessage {
+  method?: string;
+  params?: { name?: string };
+  id?: unknown;
+}
+
+/**
+ * The first message in the body that needs a signed-in user: a `tools/call`
+ * of anything but the session tools. Answering it with 401 is what makes an
+ * MCP client open the browser for the OAuth sign-in.
+ */
+function needsSignIn(message: unknown): RpcMessage | null {
+  const items = (Array.isArray(message) ? message : [message]) as RpcMessage[];
+  return (
+    items.find(
+      (m) =>
+        m &&
+        m.method === "tools/call" &&
+        !ANONYMOUS_TOOLS.has(String(m.params?.name)),
+    ) ?? null
+  );
+}
+
+/** RFC 9728 / MCP Authorization: 401 with the metadata URL, so the client knows where to sign in. */
+function unauthorized(
+  rpc: RpcMessage,
+  baseUrl: string,
+  tokenRejected: boolean,
+): Response {
+  const metadata = `${baseUrl}/.well-known/oauth-protected-resource`;
+  const challenge = tokenRejected
+    ? `Bearer error="invalid_token", error_description="The access token is invalid or expired", resource_metadata="${metadata}"`
+    : `Bearer resource_metadata="${metadata}"`;
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: rpc.id ?? null,
+      error: {
+        code: -32001,
+        message:
+          "Not signed in. Sign in through the browser, or send a personal access token as `Authorization: Bearer <token>`.",
+      },
+    }),
+    {
+      status: 401,
+      headers: {
+        "content-type": "application/json",
+        "www-authenticate": challenge,
+        "cache-control": "no-store",
+      },
+    },
+  );
+}
+
 export default defineEventHandler(async (event) => {
   const runtime = useRuntimeConfig(event);
   ensureSweeper(runtime.mcp.sessionTtlMs);
-  const baseUrl = (
-    runtime.siteUrl ||
-    process.env.BETTER_AUTH_URL ||
-    process.env.SITE_URL ||
-    "http://localhost:10752"
-  ).replace(/\/$/, "");
+  const baseUrl = publicBaseUrl();
 
   const method = event.method.toUpperCase();
   setHeader(event, "Cache-Control", "no-store");
@@ -122,6 +175,14 @@ export default defineEventHandler(async (event) => {
   const session = existing ?? (await createSession());
 
   const auth = await resolveAuth(event, session.cookie);
+  // before a session exists the caller can only initialise; afterwards a
+  // tool that needs a user is refused with 401 rather than a tool error
+  const gated = auth ? null : needsSignIn(message);
+  if (gated) {
+    const rejected = !!bearerFromHeader(event);
+    if (!existing) registerSession(session);
+    return unauthorized(gated, baseUrl, rejected);
+  }
   const ip =
     getRequestIP(event, {
       xForwardedFor: process.env.TRUST_PROXY === "1",

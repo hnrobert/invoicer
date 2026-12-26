@@ -82,3 +82,12 @@ export async function userForAccessToken(
   }
   return userById(row.user_id);
 }
+
+/** Revoke the token whose secret is given, if it exists; no error otherwise. */
+export async function revokeAccessTokenBySecret(secret: string): Promise<void> {
+  if (!SECRET_RE.test(secret)) return;
+  await sqlRun(
+    "UPDATE access_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+    [hashToken(secret)],
+  );
+}

@@ -115,7 +115,7 @@ async function onSubmit() {
       }
       await signInEmail(id, password.value);
     }
-    await navigateTo(redirectTarget());
+    await continueTo(redirectTarget());
   } catch (e) {
     error.value = messageFromError(e, t("auth.login.failed"));
   } finally {
@@ -142,7 +142,7 @@ async function onOAuth(provider: ProviderId) {
 async function onPasskey() {
   try {
     await loginWithPasskey();
-    navigateTo(redirectTarget(), { replace: true });
+    void continueTo(redirectTarget());
   } catch (e) {
     // WebAuthn requires a secure context (https or localhost) and browser
     // support — surface the browser/lib message directly.

@@ -11,8 +11,8 @@ import { registerTitleTools } from "./titles";
 
 export const INSTRUCTIONS = `This is invoicer, a reimbursement (报销) site: campaigns (活动) hold uploaded invoice files, the recognition results, and items (报销条目) that group the files by what was bought.
 
-Start with whoami. If it answers signedIn: false, either send a personal access token as "Authorization: Bearer <token>" or call login.
-（先调用 whoami；未登录时，在请求头带上个人访问令牌，或调用 login。）
+Start with whoami. If it answers signedIn: false, any other tool is refused with HTTP 401. A client that supports browser sign-in (OAuth, like the Figma MCP) then opens the site in the user's browser automatically: the user logs in and approves once, and the client receives a 30-day token. Otherwise sign in by sending a personal access token as "Authorization: Bearer <token>" (Settings → 访问令牌), or by calling login.
+（先调用 whoami；未登录时其他工具会返回 401，支持浏览器登录的客户端会自动打开浏览器让你登录并授权。）
 
 Typical flow:
 1. list_campaigns (or list_organizations, then create_campaign).
