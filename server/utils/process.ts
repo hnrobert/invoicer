@@ -9,7 +9,6 @@ import { detectKind, extractReceiptFields, normalizeOcrText } from "./receipt";
 import { matchInvoiceMulti } from "./match";
 import { allowedPairs } from "./campaignTitles";
 import { parseElectronicInvoice } from "./einvoice";
-import { scheduleAutoMatch } from "#server/service/campaigns/automatch.service";
 
 /**
  * Process one invoice end-to-end: extract fields — 数电票 XML/OFD are parsed
@@ -182,10 +181,7 @@ export async function processInvoice(invoiceId: number): Promise<void> {
       },
     );
     console.error(`[process] invoice ${invoiceId} failed:`, e);
-  } finally {
-    // When this was the campaign's LAST in-flight file, run the automatic
-    // invoice↔evidence pairing + item creation (debounced: parallel
-    // finishers coalesce into one check).
-    scheduleAutoMatch(inv.campaignId);
   }
+  // Items are no longer created here: the campaign page shows a PROPOSAL for
+  // the unattached files and the user confirms it (automatch.service.ts).
 }

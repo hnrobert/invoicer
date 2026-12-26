@@ -119,11 +119,35 @@ function fieldsFromLeaves(leaves: Leaf[]): Partial<InvoiceFields> {
   );
   if (dateLeaf) out.issueDate = normDate(dateLeaf.value);
 
+  // the SELLER: the pairing key for a receipt's merchant, and half of an
+  // item's name when the goods line is generic
+  const sellerLeaf =
+    pick((l) =>
+      /(?:^|\.)(?:sellername|xsmc|销售方名称|销方名称)$/.test(l.path),
+    ) ?? pick((l) => /^销售方名\s*称[:：]?\s*\S/.test(l.value));
+  if (sellerLeaf) {
+    const m = sellerLeaf.value.match(/名称[:：]?\s*(.+)$/);
+    out.seller = (m?.[1] ?? sellerLeaf.value).trim();
+  }
+
   return out;
+}
+
+/** The item lines' names (项目名称), in order, each once. */
+function goodsFromLeaves(leaves: Leaf[]): string[] {
+  const names: string[] = [];
+  for (const l of leaves) {
+    if (!/(?:^|\.)(?:itemname|xmmc|spmc|项目名称|商品名称)$/.test(l.path))
+      continue;
+    const v = l.value.trim();
+    if (v && !names.includes(v)) names.push(v);
+  }
+  return names;
 }
 
 function parseXmlBuffer(buf: Buffer): {
   fields: Partial<InvoiceFields>;
+  goods: string[];
   text: string;
 } {
   const text = buf.toString("utf8");
@@ -146,7 +170,9 @@ function parseXmlBuffer(buf: Buffer): {
       issueDate: fields.issueDate ?? re.issueDate,
       checkCode: re.checkCode,
       invoiceCode: re.invoiceCode,
+      seller: fields.seller ?? null,
     },
+    goods: goodsFromLeaves(leaves),
     text,
   };
 }
@@ -194,10 +220,12 @@ export function parseElectronicInvoice(
 
   // Merge fields across candidate XMLs (first non-null wins per field).
   const merged: Partial<InvoiceFields> = {};
+  const goods: string[] = [];
   let combinedText = "";
   for (const b of xmls) {
-    const { fields, text } = parseXmlBuffer(b);
+    const { fields, goods: found, text } = parseXmlBuffer(b);
     combinedText += text + "\n";
+    for (const g of found) if (!goods.includes(g)) goods.push(g);
     for (const [k, v] of Object.entries(fields)) {
       if (v != null && (merged as Record<string, unknown>)[k] == null) {
         (merged as Record<string, unknown>)[k] = v;
@@ -207,7 +235,7 @@ export function parseElectronicInvoice(
   const f: InvoiceFields = {
     title: merged.title ?? null,
     taxId: merged.taxId ?? null,
-    seller: null,
+    seller: merged.seller ?? null,
     amount: merged.amount ?? null,
     invoiceNo: merged.invoiceNo ?? null,
     issueDate: merged.issueDate ?? null,
@@ -225,6 +253,8 @@ export function parseElectronicInvoice(
     f.invoiceNo ? `发票号码：${f.invoiceNo}` : null,
     f.issueDate ? `开票日期：${f.issueDate}` : null,
     f.amount != null ? `价税合计：¥${f.amount.toFixed(2)}` : null,
+    f.seller ? `销售方：${f.seller}` : null,
+    goods[0] ? `项目名称：${goods[0]}` : null,
   ].filter(Boolean);
   const rawText = `【数电票 · 结构化解析】\n${lines.join("\n")}\n\n${combinedText.slice(0, 12000)}`;
   return { fields: f, rawText };

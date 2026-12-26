@@ -31,6 +31,14 @@ export class CampaignItem {
   @Column({ type: "text", nullable: true })
   note!: string | null;
 
+  /**
+   * Who created the item (plain text FK into Better Auth `user`); null for
+   * items that predate the column. A member may attach their OWN uploads to
+   * an item they created; managers may do so to any.
+   */
+  @Column({ name: "user_id", type: "text", nullable: true })
+  userId!: string | null;
+
   /** Item count (数量) — stored separately from the name; feeds the claim
    * form's Quantity column directly instead of being parsed from the name. */
   @Column({ type: "integer", nullable: true })

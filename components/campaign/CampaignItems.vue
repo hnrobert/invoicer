@@ -7,6 +7,7 @@
 import type { ItemCreateBody, ItemPayer, ItemPublic } from "#shared/api";
 import { payerShares, payersNote } from "#shared/payers";
 import type { InvoicePublic } from "#shared/types";
+import { UPLOAD_ACCEPT, pickUploads } from "~/lib/uploadAccept";
 
 const { t } = useI18n();
 
@@ -17,6 +18,10 @@ const props = defineProps<{
   canManage: boolean;
   /** Owning organisation — where the payer is picked from; null if personal. */
   orgId: string | null;
+  /** May upload here: shows the "add from files" entry. */
+  canUpload: boolean;
+  /** Recognition still running: the sorting hint waits for it. */
+  hasPending: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -24,6 +29,8 @@ const emit = defineEmits<{
   update: [itemId: number, payload: ItemCreateBody];
   remove: [itemId: number];
   attach: [invoiceIds: number[], itemId: number | null];
+  upload: [files: File[]];
+  match: [];
 }>();
 
 // ---------- display helpers ----------
@@ -97,6 +104,14 @@ const sumActual = computed(() => {
     ? Math.round(xs.reduce((s, x) => s + x, 0) * 100) / 100
     : null;
 });
+
+// ---------- add: from files, or by hand ----------
+const manualOpen = ref(false);
+const itemFileInput = ref<HTMLInputElement | null>(null);
+function onItemFiles(list: FileList | null) {
+  const files = pickUploads(list);
+  if (files.length) emit("upload", files);
+}
 
 // ---------- expand + edit ----------
 /** One item's form values; the new-item form and the inline edit form each
@@ -195,7 +210,8 @@ function statusLabel(s: string): string {
   return t(`home.status.${s}`);
 }
 function counted(i: InvoicePublic): number | null {
-  return i.extractedAmount ?? i.manualAmount;
+  // a typed amount beats the recognised one, as everywhere else
+  return i.manualAmount ?? i.extractedAmount;
 }
 
 // ---------- file preview ----------
@@ -210,6 +226,60 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
 
 <template>
   <div class="flex flex-col gap-3">
+    <!-- files recognised but not sorted into items yet: the matcher has a
+         proposal for them, nothing is created until the user confirms it -->
+    <div
+      v-if="(canManage || canUpload) && !hasPending && unattached.length"
+      class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+    >
+      <span class="text-amber-800 dark:text-amber-300">{{
+        t("campaign.items.pendingMatch", { n: unattached.length })
+      }}</span>
+      <Button
+        size="sm"
+        variant="outline"
+        class="ml-auto border-amber-500/50"
+        @click="emit('match')"
+        >{{ t("campaign.items.goMatch") }}</Button
+      >
+    </div>
+    <p v-else-if="hasPending" class="text-sm text-muted-foreground">
+      {{ t("campaign.items.recognizing") }}
+    </p>
+
+    <!-- two ways to add an item: let the matcher sort uploaded files, or by hand -->
+    <div
+      v-if="canManage || canUpload"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <template v-if="canUpload">
+        <Button variant="outline" size="sm" @click="itemFileInput?.click()">
+          <Icon spec="Upload" :size="14" />
+          {{ t("campaign.items.addFromFiles") }}
+        </Button>
+        <input
+          ref="itemFileInput"
+          type="file"
+          multiple
+          hidden
+          :accept="UPLOAD_ACCEPT"
+          @change="
+            onItemFiles(($event.target as HTMLInputElement).files);
+            ($event.target as HTMLInputElement).value = '';
+          "
+        />
+      </template>
+      <Button
+        v-if="canManage"
+        :variant="manualOpen ? 'secondary' : 'outline'"
+        size="sm"
+        @click="manualOpen = !manualOpen"
+      >
+        <Icon spec="Plus" :size="14" />
+        {{ t("campaign.items.addManual") }}
+      </Button>
+    </div>
+
     <!-- totals strip -->
     <div
       v-if="items.length"
@@ -547,9 +617,9 @@ const previewFiles = computed(() => props.invoices.filter(previewableFile));
       {{ t("campaign.items.empty") }}
     </p>
 
-    <!-- new item form (manager only) -->
+    <!-- new item form (manager only, opened by 手动添加) -->
     <form
-      v-if="canManage"
+      v-if="canManage && manualOpen"
       class="flex flex-wrap items-end gap-2 rounded-lg border p-3"
       @submit.prevent="submitForm"
     >

@@ -10,8 +10,13 @@ import {
   listItems,
   updateItem,
 } from "#server/service/campaigns/items.service";
+import {
+  confirmItemProposal,
+  getItemProposal,
+} from "#server/service/campaigns/automatch.service";
 import { tool } from "../errors";
 import { requireUser } from "../context";
+import type { ItemConfirmGroup } from "#shared/api";
 
 const id = z.number().int().positive();
 
@@ -58,7 +63,7 @@ const itemFields = {
     .describe("Replaces the whole payer list; [] removes them all"),
 };
 
-/** The tools say `channel_id`; the service layer's field is `channelId`. */
+/** The tools take snake_case `channel_id`; the service field is `channelId`. */
 function withChannel(
   body: Record<string, unknown>,
   channelId: number | null | undefined,
@@ -67,6 +72,49 @@ function withChannel(
 }
 
 export function registerItemTools(server: McpServer): void {
+  tool(
+    server,
+    "propose_items",
+    {
+      description:
+        "How the campaign's unattached files seem to group into items: clusters with a suggested name, the pass that produced each (orderNo / exact / near / goodsMerge / single…) and a confidence, the files left over with the reason, and how many are still being recognised. Nothing is written — confirm_item_proposal creates the items.",
+      inputSchema: { campaign_id: id },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ campaign_id }) => {
+      const { user } = requireUser();
+      await campaignAccessFor(user, campaign_id);
+      return getItemProposal(campaign_id);
+    },
+  );
+
+  tool(
+    server,
+    "confirm_item_proposal",
+    {
+      description:
+        "Create items from a grouping and attach the files — the one step that writes. Each group is a new item (`name`) or an existing one (`itemId`), with all its file ids in `invoiceIds`; files left out stay unattached. Managers may use any file; others only files they uploaded and items they created. Show the user the grouping (propose_items) and get a yes before calling this.",
+      inputSchema: {
+        campaign_id: id,
+        groups: z.array(
+          z.object({
+            name: z.string().optional(),
+            itemId: id.nullable().optional(),
+            invoiceIds: z.array(id).min(1),
+          }),
+        ),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ campaign_id, groups }) => {
+      const { user } = requireUser();
+      const { campaign, rights } = await campaignAccessFor(user, campaign_id);
+      return confirmItemProposal(user, campaign, rights, {
+        groups: groups as ItemConfirmGroup[],
+      });
+    },
+  );
+
   tool(
     server,
     "list_items",
@@ -154,8 +202,8 @@ export function registerItemTools(server: McpServer): void {
     },
     async ({ campaign_id, invoice_ids, item_id }) => {
       const { user } = requireUser();
-      const { rights } = await campaignAccessFor(user, campaign_id);
-      return assignInvoicesToItem(rights, campaign_id, {
+      const { campaign, rights } = await campaignAccessFor(user, campaign_id);
+      return assignInvoicesToItem(user, campaign, rights, {
         invoiceIds: invoice_ids,
         itemId: item_id,
       });

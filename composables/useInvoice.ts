@@ -139,6 +139,11 @@ export function useInvoice() {
     if (!data.has_pending) stopPolling();
   }
 
+  const idleListeners = new Set<() => void>();
+  watch(hasPending, (now, was) => {
+    if (was && !now) idleListeners.forEach((fn) => fn());
+  });
+
   function startPolling() {
     stopPolling();
     void refresh();
@@ -159,9 +164,30 @@ export function useInvoice() {
       `/api/campaigns/${campaignId.value}/upload`,
       { method: "POST", body: fd },
     );
-    invoices.value = data.results;
+    // keep the files that were already there: the results are the NEW ones
+    const fresh = data.results;
+    invoices.value = [
+      ...invoices.value.filter((i) => !fresh.some((f) => f.id === i.id)),
+      ...fresh,
+    ];
     filter.value = "all";
-    startPolling();
+    if (
+      fresh.some((r) => r.status === "pending" || r.status === "processing")
+    ) {
+      // mark it busy BEFORE the first poll: recognition of a text-based
+      // invoice can finish first, and the true→false flip is what tells
+      // listeners that recognition is over
+      hasPending.value = true;
+      startPolling();
+    } else idleListeners.forEach((fn) => fn());
+  }
+
+  /** Called once recognition finishes (nothing pending any more) — the moment
+   *  to reload what depends on recognised files, such as the item proposal.
+   *  Returns the function that unregisters. */
+  function onRecognitionIdle(fn: () => void): () => void {
+    idleListeners.add(fn);
+    return () => idleListeners.delete(fn);
   }
 
   async function clearAll() {
@@ -285,6 +311,7 @@ export function useInvoice() {
     myChannelIds,
     visibility,
     status,
+    onRecognitionIdle,
     filter,
     search,
     counts,

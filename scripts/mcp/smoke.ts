@@ -190,6 +190,27 @@ async function main(): Promise<void> {
       `recognition finished: status ${detail.invoices?.[0]?.status}`,
     );
     const invoiceId: number | undefined = detail.invoices?.[0]?.id;
+    // items are proposed, never created on their own: propose → confirm
+    const prop = await data(
+      await call(a.client, "propose_items", { campaign_id: cid }),
+    );
+    check(
+      prop.clusters?.length === 1 &&
+        prop.clusters[0].invoices?.[0] === invoiceId &&
+        prop.leftover?.length === 0,
+      "propose_items: one cluster for the lone file, nothing written",
+    );
+    const confirmed = await data(
+      await call(a.client, "confirm_item_proposal", {
+        campaign_id: cid,
+        groups: [{ name: "确认的条目", invoiceIds: [invoiceId] }],
+      }),
+    );
+    check(
+      confirmed.items?.[0]?.name === "确认的条目" &&
+        confirmed.items[0].invoiceCount === 1,
+      "confirm_item_proposal creates the item with the file attached",
+    );
 
     const item = await data(
       await call(a.client, "create_item", {
@@ -245,8 +266,12 @@ async function main(): Promise<void> {
     const items = await data(
       await call(a.client, "list_items", { campaign_id: cid }),
     );
+    // the confirmed one and the one made with create_item
+    const withPayers = items.items?.find(
+      (i: { name: string }) => i.name === "测试条目（已改名）",
+    );
     check(
-      items.items?.length === 1 && items.items[0].payers.length === 2,
+      items.items?.length === 2 && withPayers?.payers.length === 2,
       "list_items",
     );
 

@@ -408,6 +408,38 @@ export interface ChannelCreateResponse extends OkResponse {
   channel: { id: number; name: string };
 }
 
+/** GET /api/campaigns/:id/items/proposal — files: ProposalFile as the client
+ *  sees them; clusters / leftover: shared/automatch.ts. */
+export interface ItemProposalResponse extends OkResponse {
+  clusters: import("./automatch").ProposalCluster[];
+  leftover: import("./automatch").ProposalLeftover[];
+  files: {
+    id: number;
+    kind: "invoice" | "receipt" | "quotation";
+    filename: string;
+    amount: number | null;
+    merchant: string | null;
+  }[];
+  /** Files still being recognised — not proposed yet. */
+  inFlight: number;
+}
+
+/** One confirmed group: new item (`name`), or an existing one (`itemId`). */
+export interface ItemConfirmGroup {
+  name?: string;
+  itemId?: number | null;
+  invoiceIds: number[];
+}
+
+/** POST /api/campaigns/:id/items/confirm */
+export interface ItemConfirmBody {
+  groups?: ItemConfirmGroup[];
+}
+
+export interface ItemConfirmResponse extends OkResponse {
+  items: ItemPublic[];
+}
+
 /** DELETE /api/campaigns/:id — body `{ confirm: <campaign name> }`. */
 export interface CampaignDeleteBody {
   confirm?: string;

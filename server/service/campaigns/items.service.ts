@@ -298,6 +298,7 @@ export async function createItem(
     {
       campaignId: campaign.id,
       name,
+      userId: user.id,
       channelId: body?.channelId == null ? null : Number(body.channelId),
       note: (body?.note ?? "").trim().slice(0, 200) || null,
       requireInvoice: body?.requireInvoice !== false,
@@ -399,11 +400,13 @@ export async function deleteItem(
  * invoices must belong to this campaign and the item too.
  */
 export async function assignInvoicesToItem(
+  user: Pick<AuthUser, "id">,
+  campaign: Campaign,
   rights: CampaignRights,
-  campaignId: number,
   body: AssignItemBody,
 ): Promise<OkResponse> {
   requireManage(rights);
+  const campaignId = campaign.id;
   const ids = (body?.invoiceIds ?? []).filter((n) => Number.isFinite(n));
   if (!ids.length) {
     throw createError({ statusCode: 400, statusMessage: "No invoices given" });
@@ -414,5 +417,13 @@ export async function assignInvoicesToItem(
     { id: In(ids), campaignId },
     { itemId: iid },
   );
+  logAudit({
+    organizationId: campaign.organizationId,
+    campaignId,
+    actorId: user.id,
+    action: "campaign.item.assign",
+    target: iid == null ? "detached" : `item #${iid}`,
+    meta: { files: ids.length },
+  });
   return { ok: true };
 }

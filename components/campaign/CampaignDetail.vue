@@ -4,12 +4,15 @@ import type {
   CampaignDetailResponse,
   CollaboratorsResponse,
   ChannelsResponse,
+  ItemConfirmBody,
   ItemCreateBody,
+  ItemProposalResponse,
   ItemPublic,
   ItemUpdateBody,
   ItemsResponse,
 } from "#shared/api";
 import type { InvoicePublic } from "#shared/types";
+import { pickUploads } from "~/lib/uploadAccept";
 
 // GitHub repo-style campaign page: breadcrumb header (org / campaign) with
 // visibility + status badges and the export/report actions, then tabs —
@@ -63,8 +66,20 @@ onMounted(async () => {
   }
   void loadChannels();
   void loadItems();
+  // when recognition finishes, the item proposal is ready to be shown
+  const offIdle = inv.onRecognitionIdle(() => {
+    void loadItems();
+    if (matchOpen.value) void loadProposal();
+    else if (matchAfterIdle && tab.value === "items") {
+      matchAfterIdle = false;
+      void openMatch();
+    }
+  });
+  onUnmounted(() => {
+    offIdle();
+    inv.stopPolling();
+  });
 });
-onUnmounted(() => inv.stopPolling());
 
 // ---------- upload ----------
 const selectedFiles = ref<File[]>([]);
@@ -74,9 +89,7 @@ const uploading = ref(false);
 
 function pickFiles(list: FileList | null) {
   if (!list) return;
-  selectedFiles.value = Array.from(list).filter((f) =>
-    /\.(pdf|jpe?g|png|webp|bmp|gif|tiff?|xml|ofd)$/i.test(f.name),
-  );
+  selectedFiles.value = pickUploads(list);
 }
 function onDrop(e: DragEvent) {
   dragOver.value = false;
@@ -246,6 +259,54 @@ async function removeItem(itemId: number) {
     await refreshItemsAndInvoices();
   } catch (e) {
     toast.error((e as Error).message);
+  }
+}
+// ---------- item matching: the server proposes, the user confirms ----------
+// Nothing creates items on its own. Once the uploaded files are recognised
+// the Items tab shows how many wait to be sorted; "去匹配" (or the upload
+// itself, when it was started from the Items tab) opens the review view.
+const matchOpen = ref(false);
+const proposal = ref<ItemProposalResponse | null>(null);
+const matchBusy = ref(false);
+let matchAfterIdle = false;
+async function loadProposal() {
+  try {
+    proposal.value = await $fetch<ItemProposalResponse>(
+      `/api/campaigns/${props.campaignId}/items/proposal`,
+    );
+  } catch (e) {
+    toast.error((e as Error).message);
+  }
+}
+async function openMatch() {
+  await loadProposal();
+  if (proposal.value) matchOpen.value = true;
+}
+async function onItemsUpload(files: File[]) {
+  uploading.value = true;
+  try {
+    await inv.upload(files);
+    matchAfterIdle = true;
+  } catch (e) {
+    toast.error(t("home.step2.uploadFailed") + (e as Error).message);
+  } finally {
+    uploading.value = false;
+  }
+}
+async function confirmMatch(body: ItemConfirmBody) {
+  matchBusy.value = true;
+  try {
+    await $fetch(`/api/campaigns/${props.campaignId}/items/confirm`, {
+      method: "POST",
+      body,
+    });
+    toast.success(t("campaign.match.done"));
+    matchOpen.value = false;
+    await refreshItemsAndInvoices();
+  } catch (e) {
+    toast.error((e as Error).message);
+  } finally {
+    matchBusy.value = false;
   }
 }
 async function setInvoiceItem(invoiceIds: number[], itemId: number | null) {
@@ -1055,14 +1116,29 @@ async function loadAudit() {
 
     <!-- ============ items tab (报销条目 — the default view) ============ -->
     <div v-if="tab === 'items'" class="flex flex-col gap-4">
+      <!-- the review step replaces the list while it is open -->
+      <ItemMatch
+        v-if="matchOpen && proposal"
+        :proposal="proposal"
+        :existing-items="items"
+        :invoices="inv.invoices.value"
+        :busy="matchBusy"
+        @confirm="confirmMatch"
+        @close="matchOpen = false"
+      />
       <CampaignItems
+        v-else
         v-model:channel="channelFilter"
         v-model:payer="payerFilter"
         :items="items"
         :channels="channels"
         :invoices="inv.invoices.value"
         :can-manage="canManage"
+        :can-upload="canUpload"
+        :has-pending="inv.hasPending.value"
         :org-id="inv.organizationId.value"
+        @upload="onItemsUpload"
+        @match="openMatch"
         @create="createItem"
         @update="updateItem"
         @remove="removeItem"

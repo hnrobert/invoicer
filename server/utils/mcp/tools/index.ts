@@ -19,7 +19,7 @@ Typical flow:
 2. Upload: upload_files for small files (数电票 XML/OFD, small images) by content_base64 or url. For PDFs and batches do NOT pass file bytes through a tool — tell the user to run, with their token:
    curl -H "Authorization: Bearer <token>" -F "files=@a.pdf" <site>/api/campaigns/<id>/upload
 3. Poll get_campaign every few seconds until has_pending is false; read invoices[] (status qualified / manual / unqualified, extractedAmount, extractedTitle, reason).
-4. Organise: create_item / update_item with payers (several allowed; an amount left out is split evenly from the item total), assign_invoices_to_item.
+4. Sort files into items: propose_items shows how unattached files group (this is only a proposal — items are never created automatically); adjust if needed and call confirm_item_proposal. Later use create_item / update_item with payers (several allowed; an amount left out is split evenly from the item total) and assign_invoices_to_item.
 5. Review and export: submit_invoice, review_invoice, export_campaign.
 
 Tools marked destructive act at once and cannot be undone; confirm with the user before delete_file, clear_files, delete_item, delete_title or review_invoice.

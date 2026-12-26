@@ -1,4 +1,5 @@
-import { initDataSource } from "#server/utils/database";
+import { AppDataSource, initDataSource } from "#server/utils/database";
+import { Invoice } from "#server/entities/invoice.entity";
 
 // Boots the TypeORM DataSource before any API route runs. The `01.` prefix
 // orders this ahead of other plugins (Nitro runs plugins in filename order).
@@ -13,6 +14,24 @@ export default defineNitroPlugin(async () => {
   for (let attempt = 1; ; attempt++) {
     try {
       await initDataSource();
+      // Recognition ran in this process; a file still mid-recognition was
+      // cut off by the restart and nothing will ever finish it. Mark it so it
+      // stops waiting forever (and stops blocking the campaign's proposal).
+      try {
+        await AppDataSource.getRepository(Invoice)
+          .createQueryBuilder()
+          .update()
+          .set({
+            status: "error",
+            reason: "Interrupted by a restart — upload the file again",
+            error: "interrupted",
+            processedAt: new Date(),
+          })
+          .where("status IN ('pending', 'processing')")
+          .execute();
+      } catch (e) {
+        console.error("[db] could not reset interrupted files:", e);
+      }
       return;
     } catch (e) {
       if (Date.now() > deadline) {
