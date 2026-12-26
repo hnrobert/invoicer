@@ -1,58 +1,134 @@
 <script setup lang="ts">
+import { SETTINGS_FOOTER } from "~/lib/settingsLayout";
+
 /**
  * Sticky bottom save/discard bar (ported from verifier-gateway's SaveBar) —
  * the unified "modify & save" affordance for every settings surface. Slides up
  * while there are unsaved changes (or right after a successful save, to flash
  * "✓ 已保存" inline before retracting). The actual dirty/save/discard logic
  * lives in each page; this is pure presentation.
+ *
+ * Inside a SettingsShell it renders in the shell's sticky footer: pinned to
+ * the viewport bottom and exactly as wide as the content column, so its top
+ * edge meets the nav/content divider. Without a shell it falls back to a bar
+ * fixed across the viewport bottom.
  */
 defineProps<{ dirty: boolean; saving: boolean; saved?: boolean }>();
 defineEmits<{ save: []; discard: [] }>();
 const { t } = useI18n();
+const footer = inject(SETTINGS_FOOTER, ref<HTMLElement | null>(null));
+
+/**
+ * In the shell the bar is pinned to the viewport bottom (over the site
+ * footer, like any grounded bar) and horizontally to the content column's
+ * edges — read off the column's sticky foot, and kept in step when the
+ * window or the nav changes size.
+ */
+const pinned = ref<Record<string, string>>({});
+function syncPin() {
+  const el = footer.value;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  pinned.value = {
+    position: "fixed",
+    left: `${r.left}px`,
+    right: `${window.innerWidth - r.right}px`,
+    bottom: "0",
+  };
+}
+const observer =
+  typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncPin);
+watch(footer, (el) => {
+  if (el) observer?.observe(el);
+  syncPin();
+});
+onMounted(() => {
+  syncPin();
+  window.addEventListener("resize", syncPin);
+});
+onUnmounted(() => {
+  observer?.disconnect();
+  window.removeEventListener("resize", syncPin);
+});
 </script>
 
 <template>
-  <Transition name="savebar">
-    <!-- Viewport-fixed bottom bar confined to the settings CONTENT column:
-       the wrapper mirrors the app layout (mx-auto max-w-7xl + page padding)
-       and the shell's nav offset (lg:pl-70 = page px-6 24 + aside w-56 224 +
-       column lg:pl-8 32), so the bar starts right of the nav divider and
-       spans exactly the content column — never below both columns. Fixed
-       (not sticky-in-column) because the bar's containing section often
-       ends mid-page on short forms, leaving sticky stranded there. -->
+  <Teleport v-if="footer" :to="footer">
+    <Transition name="savebar">
+      <div
+        v-if="dirty || saved"
+        class="z-50 border-t bg-background/95 backdrop-blur"
+        :style="pinned"
+      >
+        <div class="flex items-center justify-between gap-3 py-3 pr-1">
+          <span class="text-sm text-muted-foreground">
+            <template v-if="saved"
+              >✓ {{ t("settings.savebar.saved") }}</template
+            >
+            <template v-else>{{ t("settings.savebar.unsaved") }}</template>
+          </span>
+          <div class="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="saving || saved"
+              @click="$emit('discard')"
+            >
+              {{ t("settings.savebar.discard") }}
+            </Button>
+            <Button
+              size="sm"
+              :disabled="saving || saved"
+              @click="$emit('save')"
+            >
+              {{
+                saving
+                  ? t("settings.savebar.saving")
+                  : saved
+                    ? t("settings.savebar.saved")
+                    : t("settings.savebar.save")
+              }}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+
+  <Transition v-else name="savebar">
     <div v-if="dirty || saved" class="fixed inset-x-0 bottom-0 z-50">
-      <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:pl-70">
-        <div class="border-t bg-background/95 backdrop-blur">
-          <div class="flex items-center justify-between gap-3 py-3">
-            <span class="text-sm text-muted-foreground">
-              <template v-if="saved"
-                >✓ {{ t("settings.savebar.saved") }}</template
-              >
-              <template v-else>{{ t("settings.savebar.unsaved") }}</template>
-            </span>
-            <div class="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                :disabled="saving || saved"
-                @click="$emit('discard')"
-              >
-                {{ t("settings.savebar.discard") }}
-              </Button>
-              <Button
-                size="sm"
-                :disabled="saving || saved"
-                @click="$emit('save')"
-              >
-                {{
-                  saving
-                    ? t("settings.savebar.saving")
-                    : saved
-                      ? t("settings.savebar.saved")
-                      : t("settings.savebar.save")
-                }}
-              </Button>
-            </div>
+      <div class="border-t bg-background/95 backdrop-blur">
+        <div
+          class="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6"
+        >
+          <span class="text-sm text-muted-foreground">
+            <template v-if="saved"
+              >✓ {{ t("settings.savebar.saved") }}</template
+            >
+            <template v-else>{{ t("settings.savebar.unsaved") }}</template>
+          </span>
+          <div class="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="saving || saved"
+              @click="$emit('discard')"
+            >
+              {{ t("settings.savebar.discard") }}
+            </Button>
+            <Button
+              size="sm"
+              :disabled="saving || saved"
+              @click="$emit('save')"
+            >
+              {{
+                saving
+                  ? t("settings.savebar.saving")
+                  : saved
+                    ? t("settings.savebar.saved")
+                    : t("settings.savebar.save")
+              }}
+            </Button>
           </div>
         </div>
       </div>

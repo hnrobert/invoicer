@@ -439,22 +439,23 @@ onMounted(async () => {
   >
     {{ t("settings.loading") }}
   </div>
-  <div
-    v-else-if="org && full && isPrivileged"
-    class="flex flex-1 flex-col gap-6"
-  >
-    <OrgHeader
-      :slug="org.slug"
-      :name="org.name"
-      :visibility="visibility"
-      show-settings
-    />
-
+  <div v-else-if="org && full && isPrivileged" class="flex flex-1 flex-col">
     <SettingsShell
       :title="t('orgs.tabs.settings')"
       :active="section"
       :sections="sections"
     >
+      <!-- the org header sits in the content column, so the nav divider
+           starts at the very top of the page -->
+      <template #header>
+        <OrgHeader
+          :slug="org.slug"
+          :name="org.name"
+          :visibility="visibility"
+          show-settings
+        />
+      </template>
+
       <!-- general -->
       <div v-if="section === 'general'" class="flex flex-col gap-4">
         <h3 class="text-base font-semibold">
