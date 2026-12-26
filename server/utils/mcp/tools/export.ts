@@ -33,14 +33,20 @@ export function registerExportTools(server: McpServer): void {
       inputSchema: {
         campaign_id: z.number().int().positive(),
         format: z.enum(FORMATS),
-        group_id: z.number().int().positive().nullable().optional(),
+        channel_id: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .optional()
+          .describe("Limit to one channel (see list_channels)"),
         status: z.string().optional(),
         q: z.string().optional().describe("Filter by file name or merchant"),
         inline: z.boolean().optional(),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ campaign_id, format, group_id, status, q, inline }) => {
+    async ({ campaign_id, format, channel_id, status, q, inline }) => {
       const { user, baseUrl } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
       const out = await exportCampaign(
@@ -48,7 +54,7 @@ export function registerExportTools(server: McpServer): void {
         campaign,
         rights,
         format as ExportFormat,
-        group_id ?? null,
+        channel_id ?? null,
         { status, q },
       );
       if (format === "csv") {
@@ -66,7 +72,7 @@ export function registerExportTools(server: McpServer): void {
         };
       }
       const query = new URLSearchParams({ format });
-      if (group_id != null) query.set("groupId", String(group_id));
+      if (channel_id != null) query.set("groupId", String(channel_id));
       if (status) query.set("status", status);
       if (q) query.set("q", q);
       return {

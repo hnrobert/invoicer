@@ -36,7 +36,10 @@ const payer = z.object({
 /** An item's fields as update_item takes them: all optional. */
 const itemFields = {
   name: z.string().min(1).optional().describe("Item name"),
-  group_id: id.nullable().optional().describe("Channel / group id"),
+  channel_id: id
+    .nullable()
+    .optional()
+    .describe("Channel id (see list_channels); null clears it"),
   quantity: z.number().int().nonnegative().nullable().optional(),
   note: z.string().optional(),
   require_invoice: z
@@ -54,6 +57,14 @@ const itemFields = {
     .optional()
     .describe("Replaces the whole payer list; [] removes them all"),
 };
+
+/** The tools say `channel_id`; the service layer's field is `groupId`. */
+function withChannel(
+  body: Record<string, unknown>,
+  channelId: number | null | undefined,
+): Record<string, unknown> {
+  return channelId === undefined ? body : { ...body, groupId: channelId };
+}
 
 export function registerItemTools(server: McpServer): void {
   tool(
@@ -85,10 +96,10 @@ export function registerItemTools(server: McpServer): void {
         name: z.string().min(1).describe("Item name"),
       },
     },
-    async ({ campaign_id, ...body }) => {
+    async ({ campaign_id, channel_id, ...body }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return createItem(user, campaign, rights, body);
+      return createItem(user, campaign, rights, withChannel(body, channel_id));
     },
   );
 
@@ -101,10 +112,16 @@ export function registerItemTools(server: McpServer): void {
       inputSchema: { campaign_id: id, item_id: id, ...itemFields },
       annotations: { destructiveHint: true },
     },
-    async ({ campaign_id, item_id, ...body }) => {
+    async ({ campaign_id, item_id, channel_id, ...body }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return updateItem(user, campaign, rights, item_id, body);
+      return updateItem(
+        user,
+        campaign,
+        rights,
+        item_id,
+        withChannel(body, channel_id),
+      );
     },
   );
 

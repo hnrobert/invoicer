@@ -1,4 +1,6 @@
-// Groups (分组 / 渠道): how a campaign's files are split for review and export.
+// Channels (渠道, e.g. 团委 / CS): how a campaign's files are split for
+// review and export. Inside the service layer a channel is still called a
+// "group"; the tools speak of channels only.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { campaignAccessFor } from "#server/utils/campaign";
@@ -15,13 +17,13 @@ import { requireUser } from "../context";
 
 const id = z.number().int().positive();
 
-export function registerGroupTools(server: McpServer): void {
+export function registerChannelTools(server: McpServer): void {
   tool(
     server,
-    "list_groups",
+    "list_channels",
     {
       description:
-        "The campaign's groups (channels such as 团委 / CS) with the reviewers assigned to each.",
+        "The campaign's channels (渠道, such as 团委 / CS) with the reviewers assigned to each.",
       inputSchema: { campaign_id: id },
       annotations: { readOnlyHint: true },
     },
@@ -34,9 +36,9 @@ export function registerGroupTools(server: McpServer): void {
 
   tool(
     server,
-    "create_group",
+    "create_channel",
     {
-      description: "Add a group to the campaign.",
+      description: "Add a channel to the campaign.",
       inputSchema: { campaign_id: id, name: z.string().min(1) },
     },
     async ({ campaign_id, name }) => {
@@ -48,65 +50,71 @@ export function registerGroupTools(server: McpServer): void {
 
   tool(
     server,
-    "delete_group",
+    "delete_channel",
     {
-      description: "Delete a group. Its files stay in the campaign, ungrouped.",
-      inputSchema: { campaign_id: id, group_id: id },
+      description:
+        "Delete a channel. Its files stay in the campaign, with no channel.",
+      inputSchema: { campaign_id: id, channel_id: id },
       annotations: { destructiveHint: true },
     },
-    async ({ campaign_id, group_id }) => {
+    async ({ campaign_id, channel_id }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return deleteGroup(user, campaign, rights, group_id);
+      return deleteGroup(user, campaign, rights, channel_id);
     },
   );
 
   tool(
     server,
-    "add_group_reviewer",
+    "add_channel_reviewer",
     {
-      description: "Assign a reviewer to a group by their e-mail.",
-      inputSchema: { campaign_id: id, group_id: id, email: z.string().email() },
+      description: "Assign a reviewer to a channel by their e-mail.",
+      inputSchema: {
+        campaign_id: id,
+        channel_id: id,
+        email: z.string().email(),
+      },
     },
-    async ({ campaign_id, group_id, email }) => {
+    async ({ campaign_id, channel_id, email }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return addGroupReviewer(user, campaign, rights, group_id, email);
+      return addGroupReviewer(user, campaign, rights, channel_id, email);
     },
   );
 
   tool(
     server,
-    "remove_group_reviewer",
+    "remove_channel_reviewer",
     {
-      description: "Unassign a reviewer from a group.",
-      inputSchema: { campaign_id: id, group_id: id, user_id: z.string() },
+      description: "Unassign a reviewer from a channel.",
+      inputSchema: { campaign_id: id, channel_id: id, user_id: z.string() },
       annotations: { destructiveHint: true },
     },
-    async ({ campaign_id, group_id, user_id }) => {
+    async ({ campaign_id, channel_id, user_id }) => {
       const { user } = requireUser();
       const { campaign, rights } = await campaignAccessFor(user, campaign_id);
-      return removeGroupReviewer(user, campaign, rights, group_id, user_id);
+      return removeGroupReviewer(user, campaign, rights, channel_id, user_id);
     },
   );
 
   tool(
     server,
-    "assign_invoices_to_group",
+    "assign_invoices_to_channel",
     {
-      description: "Put files in a group, or take them out with group_id null.",
+      description:
+        "Put files in a channel, or take them out with channel_id null.",
       inputSchema: {
         campaign_id: id,
         invoice_ids: z.array(id).min(1),
-        group_id: id.nullable(),
+        channel_id: id.nullable(),
       },
     },
-    async ({ campaign_id, invoice_ids, group_id }) => {
+    async ({ campaign_id, invoice_ids, channel_id }) => {
       const { user } = requireUser();
       const { rights } = await campaignAccessFor(user, campaign_id);
       return assignInvoicesToGroup(rights, campaign_id, {
         invoiceIds: invoice_ids,
-        groupId: group_id,
+        groupId: channel_id,
       });
     },
   );

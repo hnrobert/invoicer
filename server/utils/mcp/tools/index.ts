@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerCampaignTools } from "./campaigns";
 import { registerExportTools } from "./export";
 import { registerFileTools } from "./files";
-import { registerGroupTools } from "./groups";
+import { registerChannelTools } from "./channels";
 import { registerItemTools } from "./items";
 import { registerSessionTools } from "./session";
 import { registerTitleTools } from "./titles";
@@ -29,7 +29,7 @@ export function registerTools(server: McpServer): void {
   registerSessionTools(server);
   registerCampaignTools(server);
   registerFileTools(server);
-  registerGroupTools(server);
+  registerChannelTools(server);
   registerItemTools(server);
   registerTitleTools(server);
   registerExportTools(server);
