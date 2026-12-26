@@ -39,8 +39,11 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
       }
     "
   >
+    <!-- the dialog's own close button sits in the top-right corner, on top
+         of the header's last button; the header carries the close instead -->
     <DialogContent
       class="flex h-[88vh] max-w-[calc(100%-2rem)] flex-col gap-0 p-0 sm:max-w-5xl"
+      :show-close-button="false"
     >
       <DialogHeader class="flex-row items-center gap-1 border-b px-4 py-2.5">
         <DialogTitle
@@ -81,6 +84,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
         >
           <Icon spec="ArrowUpRight" :size="16" />
         </a>
+        <DialogClose as-child>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            :title="t('common.close')"
+            @click="open = null"
+          >
+            <Icon spec="X" :size="16" />
+          </Button>
+        </DialogClose>
       </DialogHeader>
 
       <!-- Chrome's own viewer: toolbars hidden, the first page fitted to the width -->
