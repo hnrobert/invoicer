@@ -22,6 +22,7 @@ import { AddItemQuantity1792050154223 } from "./1792050154223-AddItemQuantity";
 import { DropItemNameUnique1792378658315 } from "./1792378658315-DropItemNameUnique";
 import { AddOrgSignature1793675893265 } from "./1793675893265-AddOrgSignature";
 import { AddItemPayers1798260456820 } from "./1798260456820-AddItemPayers";
+import { AddAccessTokens1798260618134 } from "./1798260618134-AddAccessTokens";
 import { AddCampaignParticipants1791869296830 } from "./1791869296830-AddCampaignParticipants";
 
 /** Identity of the first (baseline) migration. */
@@ -45,4 +46,5 @@ export const migrations = [
   AddOrgSignature1793675893265,
   AddCampaignParticipants1791869296830,
   AddItemPayers1798260456820,
+  AddAccessTokens1798260618134,
 ] as unknown as (string | (() => unknown))[];

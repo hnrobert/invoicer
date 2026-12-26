@@ -442,6 +442,35 @@ export interface OrgMembersResponse extends OkResponse {
   members: OrgMemberName[];
 }
 
+/** A personal access token as listed in Settings — never the secret itself. */
+export interface AccessTokenPublic {
+  id: number;
+  name: string;
+  /** First characters of the secret, to tell tokens apart. */
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Null = no expiry. */
+  expiresAt: string | null;
+}
+
+/** GET /api/account/tokens */
+export interface TokensResponse extends OkResponse {
+  tokens: AccessTokenPublic[];
+}
+
+/** POST /api/account/tokens — the secret comes back once, in the response. */
+export interface AccessTokenCreatedResponse extends OkResponse {
+  token: AccessTokenPublic;
+  secret: string;
+}
+
+export interface AccessTokenCreateBody {
+  name?: string;
+  /** Omitted, null or 0 = no expiry. */
+  expiresInDays?: number | null;
+}
+
 /** GET /api/titles?scope=personal|site|org */
 export interface TitlesListResponse extends OkResponse {
   titles: InvoiceTitlePublic[];

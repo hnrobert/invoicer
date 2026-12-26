@@ -17,6 +17,7 @@ const ALL = [
   "emails",
   "preferences",
   "security",
+  "tokens",
   "mail",
   "users",
   "siteTitles",
@@ -392,6 +393,12 @@ const sections = computed(() => [
     label: t("settings.sections.security"),
     to: secUrl("security"),
     icon: "ShieldCheck",
+  },
+  {
+    key: "tokens",
+    label: t("settings.sections.tokens"),
+    to: secUrl("tokens"),
+    icon: "KeyRound",
   },
   ...(isAdmin.value
     ? [
@@ -915,6 +922,8 @@ onMounted(() => {
     </div>
 
     <!-- ============ admin: mail ============ -->
+    <div v-else-if="section === 'tokens'"><AccessTokensSection /></div>
+
     <div v-else-if="section === 'mail' && isAdmin">
       <MailSettings />
     </div>

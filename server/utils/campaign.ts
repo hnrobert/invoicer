@@ -7,6 +7,7 @@ import { CampaignGroup } from "#server/entities/campaignGroup.entity";
 import { GroupReviewer } from "#server/entities/groupReviewer.entity";
 import { OrgCustomRole } from "#server/entities/orgCustomRole.entity";
 import { getCustomRolePermissions } from "./orgPermissions";
+import { bearerFromHeader, userForAccessToken } from "./accessTokens";
 import type { SessionUser } from "./auth";
 import type { CampaignRights, OrgRole } from "#shared/types";
 
@@ -46,8 +47,25 @@ import type { CampaignRights, OrgRole } from "#shared/types";
  * same event hang forever. A plain Headers object gives better-auth the cookies
  * it needs without touching the body, so callers may read the body before or
  * after this call freely.
+ *
+ * A personal access token (`Authorization: Bearer inv_…`) is accepted instead
+ * of the session, with the owner's rights — except under `/api/auth/*`, where
+ * changing the account (password, e-mail, sessions) stays cookie-only.
  */
 export async function getSessionUser(event: H3Event): Promise<SessionUser> {
+  const bearer = event.path.startsWith("/api/auth/")
+    ? null
+    : bearerFromHeader(event);
+  if (bearer) {
+    const user = await userForAccessToken(bearer);
+    if (!user) {
+      throw createError({
+        statusCode: 401,
+        statusMessage: "Invalid or revoked access token",
+      });
+    }
+    return user;
+  }
   const session = await auth.api.getSession({
     headers: new Headers(getHeaders(event) as Record<string, string>),
   });
@@ -328,6 +346,14 @@ export async function requireCampaignAccess(
   campaignId: number,
 ): Promise<{ user: SessionUser; campaign: Campaign; rights: CampaignRights }> {
   const user = await getSessionUser(event);
+  return campaignAccessFor(user, campaignId);
+}
+
+/** `requireCampaignAccess` for a caller already resolved — used by the MCP tools. */
+export async function campaignAccessFor(
+  user: SessionUser,
+  campaignId: number,
+): Promise<{ user: SessionUser; campaign: Campaign; rights: CampaignRights }> {
   const campaign = await AppDataSource.getRepository(Campaign).findOneBy({
     id: campaignId,
   });
