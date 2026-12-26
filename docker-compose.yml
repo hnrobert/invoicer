@@ -67,6 +67,11 @@ services:
       MCP_INLINE_FILE_BYTES: ${MCP_INLINE_FILE_BYTES:-}
       MCP_URL_FILE_BYTES: ${MCP_URL_FILE_BYTES:-}
       MCP_SESSION_TTL_MS: ${MCP_SESSION_TTL_MS:-}
+      # Outbound mail rate limits (per-recipient and per-sender); empty = no limit.
+      MAIL_TARGET_PER_MINUTE: ${MAIL_TARGET_PER_MINUTE:-}
+      MAIL_TARGET_PER_DAY: ${MAIL_TARGET_PER_DAY:-}
+      MAIL_ACCOUNT_PER_MINUTE: ${MAIL_ACCOUNT_PER_MINUTE:-}
+      MAIL_ACCOUNT_PER_DAY: ${MAIL_ACCOUNT_PER_DAY:-}
       # tesseract.js fallback languages (empty = chi_sim+eng default).
       OCR_LANGS: ${OCR_LANGS:-}
       # WebAuthn overrides — only needed when a proxy hides the real host.
