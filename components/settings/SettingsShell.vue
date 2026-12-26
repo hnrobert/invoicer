@@ -9,7 +9,8 @@ import { SETTINGS_FOOTER } from "~/lib/settingsLayout";
 //
 // The two columns run from the very top of the page to the very bottom: at lg
 // the shell grows into the page's height and bleeds through the page's top
-// and bottom padding, so the nav/content divider is one unbroken line. The
+// and bottom padding, so the nav/content divider is one unbroken line.
+// The title sits level with the content (same top padding, inside the column). The
 // right column ends in a zero-height sticky footer that a SettingsSaveBar
 // teleports itself into — which puts the bar's top edge across the full
 // width of the right column, right at the divider.
@@ -34,9 +35,7 @@ provide(SETTINGS_FOOTER, footer);
   <div class="flex flex-col gap-6 lg:flex-row lg:flex-1 lg:gap-0 lg:-my-8">
     <!-- the page's own padding lives INSIDE the columns, so the border runs
          over the shell's whole height -->
-    <aside
-      class="w-full shrink-0 lg:w-56 lg:border-r lg:pb-8 lg:pr-5 lg:pt-1.5"
-    >
+    <aside class="w-full shrink-0 lg:w-56 lg:border-r lg:pb-8 lg:pr-5 lg:pt-8">
       <h2 class="mb-2 text-base font-semibold">{{ title }}</h2>
       <nav class="flex flex-col gap-0.5">
         <template v-for="s in sections" :key="s.key">

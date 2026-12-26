@@ -22,7 +22,8 @@ const footer = inject(SETTINGS_FOOTER, ref<HTMLElement | null>(null));
  * In the shell the bar is pinned to the viewport bottom (over the site
  * footer, like any grounded bar) and horizontally to the content column's
  * edges — read off the column's sticky foot, and kept in step when the
- * window or the nav changes size.
+ * window or the nav changes size. Its row is inset like the content above
+ * it, so the label lines up with the page instead of touching the divider.
  */
 const pinned = ref<Record<string, string>>({});
 function syncPin() {
@@ -32,7 +33,9 @@ function syncPin() {
   pinned.value = {
     position: "fixed",
     left: `${r.left}px`,
-    right: `${window.innerWidth - r.right}px`,
+    // clientWidth: excludes a classic scrollbar, innerWidth does not — a bar
+    // sized by innerWidth would stop short of the column's right edge
+    right: `${document.documentElement.clientWidth - r.right}px`,
     bottom: "0",
   };
 }
@@ -60,7 +63,7 @@ onUnmounted(() => {
         class="z-50 border-t bg-background/95 backdrop-blur"
         :style="pinned"
       >
-        <div class="flex items-center justify-between gap-3 py-3 pr-1">
+        <div class="flex items-center justify-between gap-3 py-3 pr-1 lg:pl-8">
           <span class="text-sm text-muted-foreground">
             <template v-if="saved"
               >✓ {{ t("settings.savebar.saved") }}</template
