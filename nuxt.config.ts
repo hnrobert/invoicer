@@ -94,6 +94,14 @@ export default defineNuxtConfig({
     sessionSecret: process.env.SESSION_SECRET || "dev-secret-change-me",
     uploadsDir: process.env.UPLOADS_DIR || "./uploads",
     siteUrl: process.env.SITE_URL || "",
+    // /mcp endpoint (AI clients): request body cap, per-file caps for the
+    // upload tool, and how long an idle MCP session is kept.
+    mcp: {
+      bodyBytes: Number(process.env.MCP_BODY_BYTES) || 3 * 1024 * 1024,
+      inlineFileBytes: Number(process.env.MCP_INLINE_FILE_BYTES) || 512 * 1024,
+      urlFileBytes: Number(process.env.MCP_URL_FILE_BYTES) || 10 * 1024 * 1024,
+      sessionTtlMs: Number(process.env.MCP_SESSION_TTL_MS) || 24 * 3600_000,
+    },
     emailLogo,
   },
 

@@ -220,6 +220,60 @@ Run `pnpm selftest` to exercise this against synthetic invoices.
 
 ---
 
+## AI / MCP access
+
+The site is an MCP server: an AI client (Claude Code, Claude Desktop, any
+agent that speaks MCP) can sign in as you and do what the web UI does — list
+campaigns, upload invoice files, read the recognition results, manage items
+and payers, review, export. The endpoint is `https://<host>/mcp` (Streamable
+HTTP).
+
+**Connect with an access token** (recommended — no password in the
+conversation). Create one under **Settings → 访问令牌 (Access tokens)**, then:
+
+```bash
+claude mcp add --transport http invoicer https://invoicer.hnrobert.space/mcp \
+  --header "Authorization: Bearer inv_…"
+```
+
+Other clients take the same URL and header. A token has the same rights as
+you; revoke it in Settings whenever. The same header works on the ordinary
+API, which is how to upload real files without pushing their bytes through
+the model:
+
+```bash
+curl -H "Authorization: Bearer inv_…" \
+  -F "files=@发票1.pdf" -F "files=@发票2.pdf" \
+  https://invoicer.hnrobert.space/api/campaigns/1/upload
+curl -H "Authorization: Bearer inv_…" https://invoicer.hnrobert.space/api/campaigns/1
+# repeat until "has_pending": false, then read invoices[]
+```
+
+**Or sign in inside MCP**: a client that keeps the MCP session can call the
+`login` tool with the site username (or e-mail) and password. That sign-in
+lasts for the connection only and is lost on a restart.
+
+Tools (snake_case arguments, same names as the API fields):
+
+| Area      | Tools                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Session   | `whoami`, `login`, `logout`                                                                                                                                                                |
+| Campaigns | `list_organizations`, `list_org_members`, `list_campaigns`, `get_campaign`, `create_campaign`, `update_campaign_settings`, `list_collaborators`, `add_collaborator`, `remove_collaborator` |
+| Files     | `upload_files` (base64 for small files, or an https URL), `get_invoice_text`, `set_invoice_amount`, `submit_invoice`, `submit_all`, `review_invoice`, `delete_file`, `clear_files`         |
+| Groups    | `list_groups`, `create_group`, `delete_group`, `add_group_reviewer`, `remove_group_reviewer`, `assign_invoices_to_group`                                                                   |
+| Items     | `list_items`, `create_item`, `update_item`, `delete_item`, `assign_invoices_to_item` — `payers` is a list; an amount left out is an even share of what the others did not take             |
+| Titles    | `list_titles`, `create_title`, `create_title_from_text`, `parse_invoice_title`, `update_title`, `delete_title`                                                                             |
+| Export    | `export_campaign` (csv as text; binary formats base64 when small, otherwise as a curl command)                                                                                             |
+
+Files passed as base64 cost tokens roughly in proportion to their size (a
+100 KB PDF ≈ 50 k tokens), so the server caps them at 512 KiB each and the
+tool descriptions point PDFs and batches to `curl`.
+
+Optional environment variables: `MCP_BODY_BYTES` (3 MiB),
+`MCP_INLINE_FILE_BYTES` (512 KiB), `MCP_URL_FILE_BYTES` (10 MiB),
+`MCP_SESSION_TTL_MS` (24 h). Behind a reverse proxy raise its read timeout
+(`proxy_read_timeout 120s`) for the slower exports.
+
 ## License
 
 Private / internal.
