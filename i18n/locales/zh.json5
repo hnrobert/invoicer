@@ -581,6 +581,7 @@
       unqualified: "不合格",
     },
     table: {
+      type: "类型",
       filename: "文件名",
       title: "识别抬头",
       taxId: "税号",
@@ -600,7 +601,7 @@
       processing: "识别中",
       error: "失败",
     },
-    kind: { receipt: "小票", quotation: "报价单" },
+    kind: { invoice: "发票", receipt: "小票", quotation: "报价单" },
     reviewState: {
       draft: "草稿",
       submitted: "待审核",

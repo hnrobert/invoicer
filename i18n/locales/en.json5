@@ -583,6 +583,7 @@
       unqualified: "Unqualified",
     },
     table: {
+      type: "Type",
       filename: "Filename",
       title: "Detected title",
       taxId: "Tax ID",
@@ -602,7 +603,7 @@
       processing: "Processing",
       error: "Failed",
     },
-    kind: { receipt: "Receipt", quotation: "Quotation" },
+    kind: { invoice: "Invoice", receipt: "Receipt", quotation: "Quotation" },
     reviewState: {
       draft: "Draft",
       submitted: "Submitted",

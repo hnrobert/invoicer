@@ -1322,6 +1322,9 @@ async function loadAudit() {
                 {{ t("home.table.filename") }}
               </th>
               <th class="px-3 py-2 text-left font-medium">
+                {{ t("home.table.type") }}
+              </th>
+              <th class="px-3 py-2 text-left font-medium">
                 {{ t("home.table.title") }}
               </th>
               <th class="px-3 py-2 text-left font-medium">
@@ -1353,15 +1356,7 @@ async function loadAudit() {
                     @mouseleave="peekClear"
                     @click.stop="previewableFile(i) && (previewId = i.id)"
                   >
-                    <span
-                      v-if="i.kind === 'receipt' || i.kind === 'quotation'"
-                      class="mr-1 rounded-full border border-sky-500/40 px-2 py-px text-[11px] text-sky-700 dark:text-sky-400"
-                      >{{
-                        i.kind === "quotation"
-                          ? t("home.kind.quotation")
-                          : t("home.kind.receipt")
-                      }}</span
-                    >{{ i.filename }}
+                    {{ i.filename }}
                     <select
                       v-if="canManage && channels.length"
                       class="ml-1 rounded border bg-background px-1 py-0.5 text-[11px]"
@@ -1414,6 +1409,19 @@ async function loadAudit() {
                       v-else-if="itemName(i.itemId)"
                       class="ml-1 rounded-full border px-2 py-px text-[11px] text-muted-foreground"
                       >{{ itemName(i.itemId) }}</span
+                    >
+                  </td>
+                  <!-- what the file is: an invoice, or anything else
+                       (receipt, quotation) — one colour each -->
+                  <td class="px-3 py-2">
+                    <span
+                      class="rounded-full border px-2 py-px text-[11px]"
+                      :class="
+                        i.kind === 'invoice'
+                          ? 'border-sky-500/40 text-sky-700 dark:text-sky-400'
+                          : 'border-amber-500/40 text-amber-700 dark:text-amber-400'
+                      "
+                      >{{ t(`home.kind.${i.kind}`) }}</span
                     >
                   </td>
                   <td
