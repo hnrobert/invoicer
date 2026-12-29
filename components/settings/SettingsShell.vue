@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router";
-import { SETTINGS_FOOTER } from "~/lib/settingsLayout";
 
 // GitHub settings layout: a title, then a two-column body — left section nav
 // (NuxtLinks, each with an optional icon) + right content. The parent decides
@@ -10,10 +9,7 @@ import { SETTINGS_FOOTER } from "~/lib/settingsLayout";
 // The two columns run from the very top of the page to the very bottom: at lg
 // the shell grows into the page's height and bleeds through the page's top
 // and bottom padding, so the nav/content divider is one unbroken line.
-// The title sits level with the content (same top padding, inside the column). The
-// right column ends in a zero-height sticky footer that a SettingsSaveBar
-// teleports itself into — which puts the bar's top edge across the full
-// width of the right column, right at the divider.
+// The title sits level with the content (same top padding, inside the column).
 defineProps<{
   title: string;
   active: string;
@@ -25,10 +21,6 @@ defineProps<{
     icon?: string;
   }[];
 }>();
-
-/** Where SettingsSaveBar renders: the sticky foot of the content column. */
-const footer = ref<HTMLElement | null>(null);
-provide(SETTINGS_FOOTER, footer);
 </script>
 
 <template>
@@ -62,16 +54,11 @@ provide(SETTINGS_FOOTER, footer);
       </nav>
     </aside>
 
-    <!-- the right column: optional page header, the content, then the
-         sticky footer the save bar lives in. The footer sits outside the
-         padding, so the bar spans the column from the divider onwards. -->
+    <!-- the right column: optional page header, then the content -->
     <div class="flex min-w-0 flex-1 flex-col lg:pt-8">
       <div class="lg:pl-8"><slot name="header" /></div>
       <div class="flex-1 lg:pb-8 lg:pl-8">
         <slot />
-      </div>
-      <div ref="footer" class="sticky bottom-0 z-50 h-0">
-        <slot name="footer" />
       </div>
     </div>
   </div>
