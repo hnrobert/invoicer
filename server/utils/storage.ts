@@ -16,8 +16,10 @@ import type { ReadableStream as WebReadableStream } from "node:stream/web";
  * backends selected by configuration:
  *
  * - **S3** (SeaweedFS, also works with MinIO/AWS/etc.) — active when
- *   `S3_BUCKET` is set in the environment. Enables presigned GET URLs so file
- *   downloads bypass the node process entirely.
+ *   `S3_BUCKET` is set in the environment. When `S3_PUBLIC_ENDPOINT` names an
+ *   address browsers can reach, file downloads redirect to presigned GET URLs
+ *   and bypass the node process entirely; otherwise the app streams the bytes
+ *   itself (a SeaweedFS that only exists on the compose network is one).
  * - **Filesystem** — the original `uploadsDir` behavior, used otherwise (dev,
  *   CI, S3-less deployments).
  *
@@ -65,7 +67,26 @@ const cfg = {
   s3Bucket: process.env.S3_BUCKET || "",
   s3AccessKey: process.env.S3_ACCESS_KEY || "",
   s3SecretKey: process.env.S3_SECRET_KEY || "",
+  /** Browser-reachable S3 address; empty = none, files are streamed by the app. */
+  s3PublicEndpoint: process.env.S3_PUBLIC_ENDPOINT || "",
 };
+
+let publicS3: S3Client | null = null;
+
+function publicS3Client(): S3Client {
+  if (!publicS3) {
+    publicS3 = new S3Client({
+      endpoint: cfg.s3PublicEndpoint,
+      region: cfg.s3Region || "us-east-1",
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: cfg.s3AccessKey || "",
+        secretAccessKey: cfg.s3SecretKey || "",
+      },
+    });
+  }
+  return publicS3;
+}
 
 function resolveFs(ref: string): string {
   if (isLegacyPath(ref)) return ref;
@@ -102,7 +123,7 @@ function bucket(): string {
 // ---------- public API ----------
 
 export const storage = {
-  /** True when objects live in S3 (presigned URLs available). */
+  /** True when objects live in S3. */
   get isS3(): boolean {
     return s3Mode();
   },
@@ -201,13 +222,14 @@ export const storage = {
   },
 
   /**
-   * Short-lived presigned GET URL, or null when not applicable (fs mode or a
-   * legacy local path). Callers fall back to proxy streaming.
+   * Short-lived presigned GET URL, or null when not applicable (fs mode, a
+   * legacy local path, or no browser-reachable S3 address). Callers fall back
+   * to proxy streaming.
    */
   async presignGet(ref: string, ttlSeconds = 300): Promise<string | null> {
-    if (!s3Mode() || isLegacyPath(ref)) return null;
+    if (!s3Mode() || !cfg.s3PublicEndpoint || isLegacyPath(ref)) return null;
     return getSignedUrl(
-      s3Client(),
+      publicS3Client(),
       new GetObjectCommand({ Bucket: bucket(), Key: ref }),
       { expiresIn: ttlSeconds },
     );

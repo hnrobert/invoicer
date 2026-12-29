@@ -56,6 +56,11 @@ services:
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      # Browser-reachable S3 address for presigned downloads (e.g. a reverse
+      # proxy in front of the S3 API). Empty = the app streams file bytes
+      # itself; needed because http://seaweedfs:8333 only resolves inside the
+      # compose network.
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
       # Superadmin grants (see .env.example); empty = first-registered-user
       # bootstrap rule.
       SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
@@ -111,6 +116,9 @@ services:
   # S3_BUCKET (+ credentials) in .env to switch the app onto it. New uploads
   # go straight to S3; existing ./uploads files keep working (the storage
   # layer still reads legacy filesystem paths).
+  # Before switching, copy files already stored under keys like
+  # `invoices/<campaign>/…` into the bucket under the same keys — the storage
+  # layer reads those from S3, not from ./uploads.
   seaweedfs:
     image: chrislusf/seaweedfs:3.80
     # 3.80 dropped the -s3.accessKey/-s3.secretKey CLI flags — credentials
