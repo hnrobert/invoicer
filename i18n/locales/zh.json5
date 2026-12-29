@@ -717,6 +717,12 @@
 
   // ── 设置页（邮件发送：SMTP / POST Webhook）────────────────
   settings: {
+    avatar: {
+      upload: "上传头像",
+      change: "更换头像",
+      saved: "头像已更新",
+      tooLarge: "图片不能超过 8 MB",
+    },
     title: "设置",
     back: "返回",
     profile: {

@@ -273,6 +273,17 @@ export interface OrgSignatureBody {
   data?: string | null;
 }
 
+/** PUT /api/account/avatar — {data: dataUrl|null} (png/jpeg/webp/gif). */
+export interface AvatarBody {
+  data: string | null;
+}
+
+/** PUT /api/account/avatar */
+export interface AvatarResponse extends OkResponse {
+  /** The user's `image`: our /api/avatar/<id>?v=… route, or null. */
+  image: string | null;
+}
+
 /** GET /api/orgs/:orgId/signature */
 export interface OrgSignatureResponse extends OkResponse {
   /** data:image/png;base64,… (null = none on file) */

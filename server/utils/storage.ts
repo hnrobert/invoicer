@@ -23,11 +23,12 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * - **Filesystem** — the original `uploadsDir` behavior, used otherwise (dev,
  *   CI, S3-less deployments).
  *
- * Keys are relative object keys like `invoices/3/ab12_name.pdf` (per-campaign
- * prefixes keep bulk operations cheap). Rows written before the S3 layer
- * existed store raw filesystem paths (absolute or `uploads/…` relative);
- * {@link resolveFs} detects those and serves them straight from disk in both
- * modes, so old data keeps working without a migration.
+ * Keys are relative object keys under a managed prefix — `invoices/3/ab12…`
+ * (per-campaign prefixes keep bulk operations cheap) or `avatars/<id>.png`.
+ * Rows written before the S3 layer existed store raw filesystem paths
+ * (absolute or `uploads/…` relative); {@link isLegacyPath} detects those and
+ * serves them straight from disk in both modes, so old data keeps working
+ * without a migration.
  */
 
 const MIME: Record<string, string> = {
@@ -46,9 +47,12 @@ export function mimeFor(name: string): string {
   return MIME[extname(name).toLowerCase()] ?? "application/octet-stream";
 }
 
+/** Top-level key prefixes the storage layer owns (S3 when configured). */
+const MANAGED_PREFIXES = ["invoices/", "avatars/"];
+
 /** Pre-S3 rows store raw fs paths; anything else is a managed key. */
 export function isLegacyPath(ref: string): boolean {
-  return isAbsolute(ref) || !ref.startsWith("invoices/");
+  return isAbsolute(ref) || !MANAGED_PREFIXES.some((p) => ref.startsWith(p));
 }
 
 export function buildKey(campaignId: number, safeName: string): string {

@@ -719,6 +719,12 @@
 
   // ── settings (mail delivery: SMTP / POST webhook) ─────────────
   settings: {
+    avatar: {
+      upload: "Upload picture",
+      change: "Change picture",
+      saved: "Picture updated",
+      tooLarge: "Image must be under 8 MB",
+    },
     title: "Settings",
     back: "Back",
     profile: {

@@ -111,10 +111,12 @@ onMounted(async () => {
     <!-- sidebar -->
     <aside class="w-full shrink-0 lg:w-64">
       <div class="flex items-center gap-3 rounded-lg border p-3">
-        <span
-          class="flex size-10 shrink-0 items-center justify-center rounded-full border bg-muted text-sm font-semibold"
-          >{{ (user?.name || user?.email || "?")[0]?.toUpperCase() }}</span
-        >
+        <UserAvatar
+          :name="user?.name"
+          :email="user?.email"
+          :image="user?.image"
+          size="size-10"
+        />
         <div class="min-w-0">
           <p class="truncate text-sm font-semibold">{{ user?.name }}</p>
           <p class="truncate text-xs text-muted-foreground">

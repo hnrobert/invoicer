@@ -194,7 +194,17 @@ onMounted(reload);
             class="border-t last:border-0 hover:bg-accent/30"
           >
             <td class="px-3 py-2">{{ m.user.email }}</td>
-            <td class="px-3 py-2 text-muted-foreground">{{ m.user.name }}</td>
+            <td class="px-3 py-2">
+              <span class="flex items-center gap-2 text-muted-foreground">
+                <UserAvatar
+                  :name="m.user.name"
+                  :image="m.user.image"
+                  size="size-6"
+                  class="text-[10px]"
+                />
+                {{ m.user.name }}
+              </span>
+            </td>
             <td class="px-3 py-2">
               <select
                 v-if="m.role !== 'owner' && isPrivileged"

@@ -110,7 +110,11 @@ const userOpen = ref(false);
                 class="flex size-9 items-center justify-center rounded-full border bg-muted text-sm font-semibold"
                 @click="userOpen = !userOpen"
               >
-                {{ (user.name || user.email)[0]?.toUpperCase() }}
+                <UserAvatar
+                  :name="user.name"
+                  :email="user.email"
+                  :image="user.image"
+                />
               </button>
               <div
                 v-if="userOpen"

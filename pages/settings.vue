@@ -44,6 +44,61 @@ const {
   addPasskey,
   removePasskey,
 } = useAuth();
+
+// ---------- profile picture: saved the moment one is picked ----------
+const avatarFile = ref<HTMLInputElement | null>(null);
+const avatarBusy = ref(false);
+async function uploadAvatar(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  if (f.size > 8_000_000) {
+    toast.error(t("settings.avatar.tooLarge"));
+    return;
+  }
+  const dataUrl = await new Promise<string>((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result));
+    fr.onerror = rej;
+    fr.readAsDataURL(f);
+  });
+  avatarBusy.value = true;
+  try {
+    const r = await $fetch<{ image: string | null }>("/api/account/avatar", {
+      method: "PUT",
+      body: { data: dataUrl },
+    });
+    // the profile field goes through Better Auth so the session cache follows
+    await $fetch("/api/auth/update-user", {
+      method: "POST",
+      body: { image: r.image },
+    });
+    await refreshUser();
+    toast.success(t("settings.avatar.saved"));
+  } catch (err) {
+    toast.error((err as Error).message);
+  } finally {
+    avatarBusy.value = false;
+    if (avatarFile.value) avatarFile.value.value = "";
+  }
+}
+async function removeAvatar() {
+  avatarBusy.value = true;
+  try {
+    await $fetch("/api/account/avatar", {
+      method: "PUT",
+      body: { data: null },
+    });
+    await $fetch("/api/auth/update-user", {
+      method: "POST",
+      body: { image: null },
+    });
+    await refreshUser();
+  } catch (err) {
+    toast.error((err as Error).message);
+  } finally {
+    avatarBusy.value = false;
+  }
+}
 const { list: enabledList } = useOAuthProviders();
 
 // ---------- profile: real name + contact phone (claim-form identity) ----------
@@ -444,15 +499,49 @@ onMounted(() => {
         {{ t("settings.sections.profile") }}
       </h3>
       <div class="flex items-center gap-3 rounded-lg border p-3 text-sm">
-        <span
-          class="flex size-12 shrink-0 items-center justify-center rounded-full border bg-muted text-base font-semibold"
-          >{{ (user?.name || "?")[0]?.toUpperCase() }}</span
-        >
-        <div class="min-w-0">
+        <UserAvatar
+          :name="user?.name"
+          :email="user?.email"
+          :image="user?.image"
+          size="size-12"
+          class="text-base"
+        />
+        <div class="min-w-0 flex-1">
           <div class="truncate font-medium">{{ user?.name || "—" }}</div>
           <div class="truncate text-xs text-muted-foreground">
             {{ user?.email || "—" }}
           </div>
+        </div>
+        <!-- picture: saved on pick, kept in the object store -->
+        <div class="flex shrink-0 items-center gap-2">
+          <input
+            ref="avatarFile"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            class="hidden"
+            @change="uploadAvatar"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="avatarBusy"
+            @click="avatarFile?.click()"
+          >
+            {{
+              user?.image
+                ? t("settings.avatar.change")
+                : t("settings.avatar.upload")
+            }}
+          </Button>
+          <Button
+            v-if="user?.image"
+            variant="ghost"
+            size="sm"
+            :disabled="avatarBusy"
+            @click="removeAvatar"
+          >
+            {{ t("orgs.remove") }}
+          </Button>
         </div>
       </div>
       <div class="flex items-center gap-2 text-sm">
