@@ -26,7 +26,10 @@
 
   // ── footer ─────────────────────────────────────────────────────
   footer: {
-    note: "Robert He",
+    site: "Invoicer",
+    author: "Robert He",
+    org: "CompPsyUnion",
+    license: "Apache 2.0",
   },
 
   // ── account (login / register) ─────────────────────────────────

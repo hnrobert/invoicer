@@ -26,7 +26,10 @@
 
   // ── 页脚 ───────────────────────────────────────────────────────
   footer: {
-    note: "Robert He",
+    site: "Invoicer",
+    author: "Robert He",
+    org: "CompPsyUnion",
+    license: "Apache 2.0",
   },
 
   // ── 账户（登录 / 注册）─────────────────────────────────────
