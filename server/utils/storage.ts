@@ -5,11 +5,11 @@ import { Readable } from "node:stream";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
 /**
  * Object storage for uploaded invoice/order files, with two interchangeable
@@ -174,7 +174,9 @@ export const storage = {
           Key: ref,
         }),
       );
-      return Readable.fromWeb(res.Body as unknown as WebReadableStream);
+      // on Node the SDK body already is a Readable (an IncomingMessage),
+      // not a web ReadableStream — Readable.fromWeb would reject it
+      return res.Body as unknown as Readable;
     }
     return createReadStream(resolveFs(ref));
   },
@@ -184,10 +186,7 @@ export const storage = {
     if (s3Mode() && !isLegacyPath(ref)) {
       try {
         const res = await s3Client().send(
-          new GetObjectCommand({
-            Bucket: bucket(),
-            Key: ref,
-          }),
+          new HeadObjectCommand({ Bucket: bucket(), Key: ref }),
         );
         return { size: res.ContentLength ?? 0 };
       } catch {
