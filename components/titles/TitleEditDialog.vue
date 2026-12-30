@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { InvoiceTitlePublic } from "#shared/types";
-import { parseInvoiceTitle, filledCount } from "~/lib/invoiceTitle";
+import {
+  parseInvoiceTitle,
+  filledCount,
+  type ParsedTitle,
+} from "~/lib/invoiceTitle";
 
 /**
  * The unified invoice-title editor dialog — the single template used for BOTH
@@ -58,23 +62,35 @@ function submit() {
 }
 
 // ── paste to fill ───────────────────────────────────────────────────
-// A pasted block of 开票信息 is parsed in the browser (lib/invoiceTitle —
-// no request) and spread over the fields. Only EMPTY fields are filled, so
-// something already typed by hand is never replaced; the pasted text itself
-// is kept out of the input it landed in.
+// A block of 开票信息 is parsed in the browser (lib/invoiceTitle — no
+// request) and spread over the fields. It arrives one of two ways: in the
+// paste box above the fields, or pasted straight into one of them. Only EMPTY
+// fields are filled, so something already typed by hand is never replaced;
+// the pasted text itself is kept out of the input it landed in.
 const pasteHint = ref("");
+const pasteBox = ref<{ reset: () => void } | null>(null);
+function fillFrom(parsed: ParsedTitle, ownHint = true) {
+  for (const key of Object.keys(form.value) as (keyof typeof form.value)[]) {
+    if (parsed[key] && !form.value[key].trim()) form.value[key] = parsed[key];
+  }
+  // the paste box reports its own result; only a paste into a field needs
+  // the form-level note
+  pasteHint.value = ownHint
+    ? t("titles.pasted", { n: filledCount(parsed) })
+    : "";
+}
 function onPaste(e: ClipboardEvent) {
   const text = e.clipboardData?.getData("text") ?? "";
   if (!text.trim()) return;
   const parsed = parseInvoiceTitle(text);
   if (filledCount(parsed) === 0) return; // ordinary text: let it paste
   e.preventDefault();
-  for (const key of Object.keys(form.value) as (keyof typeof parsed)[]) {
-    if (parsed[key] && !form.value[key].trim()) form.value[key] = parsed[key];
-  }
-  pasteHint.value = t("titles.pasted", { n: filledCount(parsed) });
+  fillFrom(parsed);
 }
-watch(open, () => (pasteHint.value = ""));
+watch(open, () => {
+  pasteHint.value = "";
+  pasteBox.value?.reset();
+});
 
 const FIELDS = [
   ["title", "titles.fieldTitle", "titles.fieldTitlePh"],
@@ -100,6 +116,9 @@ const FIELDS = [
         @submit.prevent="submit"
         @paste="onPaste"
       >
+        <div class="col-span-full">
+          <TitlePasteBox ref="pasteBox" @parsed="(p) => fillFrom(p, false)" />
+        </div>
         <div
           v-for="[key, label, ph] in FIELDS"
           :key="key"

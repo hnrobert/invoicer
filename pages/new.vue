@@ -263,21 +263,31 @@ async function submitOrg() {
         </label>
       </div>
 
-      <!-- custom title (one-off pair) -->
-      <div v-if="showCustom" class="grid gap-4 sm:grid-cols-2">
-        <div class="flex flex-col gap-2">
-          <Label>{{ t("home.step1.titleLabel") }}</Label>
-          <Input
-            v-model="title"
-            :placeholder="t('home.step1.titlePlaceholder')"
-          />
-        </div>
-        <div class="flex flex-col gap-2">
-          <Label>{{ t("home.step1.taxLabel") }}</Label>
-          <Input
-            v-model="taxId"
-            :placeholder="t('home.step1.taxPlaceholder')"
-          />
+      <!-- custom title (one-off pair); a pasted 开票信息 fills it in -->
+      <div v-if="showCustom" class="grid gap-4">
+        <TitlePasteBox
+          @parsed="
+            (p) => {
+              if (p.title && !title.trim()) title = p.title;
+              if (p.taxId && !taxId.trim()) taxId = p.taxId;
+            }
+          "
+        />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <Label>{{ t("home.step1.titleLabel") }}</Label>
+            <Input
+              v-model="title"
+              :placeholder="t('home.step1.titlePlaceholder')"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <Label>{{ t("home.step1.taxLabel") }}</Label>
+            <Input
+              v-model="taxId"
+              :placeholder="t('home.step1.taxPlaceholder')"
+            />
+          </div>
         </div>
       </div>
       <Button :disabled="creating" @click="submitCampaign">
