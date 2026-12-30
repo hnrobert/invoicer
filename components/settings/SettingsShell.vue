@@ -6,6 +6,10 @@ import type { RouteLocationRaw } from "vue-router";
 // which section is active (`active` prop) so both sub-route and ?section=
 // navigation styles both work.
 //
+// `flushTop`: something sits above the shell (an organisation header with its
+// tab bar) — the divider then starts right under it instead of at the top of
+// the page, and still runs to the bottom.
+//
 // The two columns run from the very top of the page to the very bottom: at lg
 // the shell grows into the page's height and bleeds through the page's top
 // and bottom padding, so the nav/content divider is one unbroken line.
@@ -13,6 +17,7 @@ import type { RouteLocationRaw } from "vue-router";
 defineProps<{
   title: string;
   active: string;
+  flushTop?: boolean;
   /** { key, label, to, icon } — to=null renders a plain group heading row. */
   sections: {
     key: string;
@@ -24,7 +29,10 @@ defineProps<{
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 lg:flex-row lg:flex-1 lg:gap-0 lg:-my-8">
+  <div
+    class="flex flex-col gap-6 lg:flex-row lg:flex-1 lg:gap-0 lg:-mb-8"
+    :class="flushTop ? 'lg:mt-2' : 'lg:-mt-8'"
+  >
     <!-- the page's own padding lives INSIDE the columns, so the border runs
          over the shell's whole height -->
     <aside class="w-full shrink-0 lg:w-56 lg:border-r lg:pb-8 lg:pr-5 lg:pt-8">
