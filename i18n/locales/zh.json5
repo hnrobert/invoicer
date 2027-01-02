@@ -84,6 +84,7 @@
     },
     // ── 登录 / 注册合一 ────────────────────────────────────────
     combined: {
+      back: "返回上一步",
       desc: "用户不存在时，将自动进入注册流程。",
       identifierLabel: "用户名或邮箱",
       identifierPh: "用户名 / you{'@'}example.com",
@@ -162,6 +163,14 @@
 
   // ── 组织 ───────────────────────────────────────────────────────
   orgs: {
+    addMember: {
+      addTitle: "添加成员",
+      searchPh: "搜索用户名或姓名",
+      none: "没有匹配的用户",
+      added: "已添加 {name}",
+      addFailed: "添加失败",
+      inviteToggle: "邀请还没注册的用户",
+    },
     title: "组织",
     notFound: "组织不存在或你不是其成员。",
     tabs: { campaigns: "活动", members: "成员", settings: "设置" },

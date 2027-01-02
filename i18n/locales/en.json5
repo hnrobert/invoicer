@@ -84,6 +84,7 @@
     },
     // ── combined sign-in / sign-up ────────────────────────────
     combined: {
+      back: "Back to the previous step",
       desc: "No account yet? Sign-up starts automatically.",
       identifierLabel: "Username or e-mail",
       identifierPh: "username / you{'@'}example.com",
@@ -162,6 +163,14 @@
 
   // ── organizations ──────────────────────────────────────────────
   orgs: {
+    addMember: {
+      addTitle: "Add a member",
+      searchPh: "Search by username or name",
+      none: "No matching users",
+      added: "Added {name}",
+      addFailed: "Could not add the member",
+      inviteToggle: "Invite someone who is not registered yet",
+    },
     title: "Organizations",
     notFound: "Organization not found, or you are not a member.",
     tabs: { campaigns: "Campaigns", members: "Members", settings: "Settings" },

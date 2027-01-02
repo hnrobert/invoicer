@@ -491,6 +491,28 @@ export interface OrgMemberName {
   displayName: string;
 }
 
+/** A user as offered by the member search — no e-mail address. */
+export interface OrgMemberSearchItem {
+  userId: string;
+  /** Username. */
+  name: string;
+  /** Display name when the account set one, else the username. */
+  displayName: string;
+  /** Profile picture, or null. */
+  image: string | null;
+}
+
+/** GET /api/orgs/:orgId/members/search?q= */
+export interface OrgMemberSearchResponse extends OkResponse {
+  users: OrgMemberSearchItem[];
+}
+
+/** POST /api/orgs/:orgId/members — add an existing user (Owner/Admin). */
+export interface OrgMemberAddBody {
+  userId: string;
+  role: string;
+}
+
 /** GET /api/orgs/:orgId/members */
 export interface OrgMembersResponse extends OkResponse {
   members: OrgMemberName[];
