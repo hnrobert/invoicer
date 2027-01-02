@@ -206,7 +206,8 @@ onMounted(reload);
             v-model="memberQuery"
             :placeholder="t('orgs.addMember.searchPh')"
             autocomplete="off"
-            @focus="memberQuery.trim() && (memberOpen = true)"
+            @input="memberOpen = true"
+            @focus="memberOpen = true"
             @blur="memberOpen = false"
           />
           <!-- the list is pressed with mousedown, before the input's blur -->
