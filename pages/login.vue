@@ -8,29 +8,43 @@ definePageMeta({ layout: "auth", middleware: "guest" });
 // Nothing is validated while typing: pressing the button looks the
 // identifier up and unfolds the form — the password step for an existing
 // account, the registration fields for a new one. A second press submits.
+//
+// The registration step is a server-side state: once the identifier turns
+// out to be new, the server remembers it (a signed cookie, 30 min) and the
+// field that holds it is locked. The form then only collects what is still
+// missing — the e-mail or the username, and a password — and signs up
+// through /identity/signup, which takes the identifier from that state.
 const { t } = useI18n();
 const route = useRoute();
-const { signInEmail, signUpEmail, signInSocial, loginWithPasskey } = useAuth();
+const { refreshUser, signInSocial, loginWithPasskey } = useAuth();
 const { list: providerList } = useOAuthProviders();
 
 type Mode = "start" | "known" | "new";
+type Intent = { kind: "username" | "email"; identifier: string };
 const identifier = ref("");
 /** Shown only after the button has been pressed at least once. */
-const showPassword = ref(false);
+const step = ref<Mode>("start");
+/** The registration step the server has on record (null outside it). */
+const intent = ref<Intent | null>(null);
 const username = ref("");
 const email = ref("");
 const password = ref("");
 const confirmPassword = ref("");
-const mode = ref<Mode>("start");
 const busy = ref(false);
 /** One line under the form, set when a press fails — cleared on next press. */
 const error = ref("");
 
-const isEmail = computed(() => identifier.value.includes("@"));
-const needsEmail = computed(() => mode.value === "new" && !isEmail.value);
-/** The password <Input>. A template ref on a component yields its instance,
- *  not the element — reach the native <input> through $el to focus it. */
+/** What the locked identifier is, in either step. */
+const kind = computed<"username" | "email">(() =>
+  intent.value
+    ? intent.value.kind
+    : identifier.value.includes("@")
+      ? "email"
+      : "username",
+);
+const isUsername = computed(() => kind.value === "username");
 const passwordRef = ref<{ $el?: HTMLInputElement } | null>(null);
+const identifierRef = ref<{ $el?: HTMLInputElement } | null>(null);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN = 8;
@@ -52,17 +66,54 @@ async function lookup(q: string): Promise<"known" | "new" | "error"> {
   }
 }
 
+async function focusPassword() {
+  // Focus only once the field is enabled — a disabled input cannot take focus.
+  await nextTick();
+  passwordRef.value?.$el?.focus();
+}
+
+/** Leave the second step: forget a registration the server remembers, keep what was typed. */
+async function back() {
+  error.value = "";
+  step.value = "start";
+  password.value = "";
+  confirmPassword.value = "";
+  if (intent.value) {
+    intent.value = null;
+    await $fetch("/api/auth/identity/signup-intent", {
+      method: "DELETE",
+    }).catch(() => {});
+  }
+  await nextTick();
+  identifierRef.value?.$el?.focus();
+}
+
+// A reload in the middle of registering lands back in that step.
+onMounted(async () => {
+  try {
+    const r = await $fetch<{ intent: Intent | null }>(
+      "/api/auth/identity/signup-intent",
+    );
+    if (!r.intent) return;
+    identifier.value = r.intent.identifier;
+    intent.value = r.intent;
+    step.value = "new";
+  } catch {
+    // no step to resume
+  }
+});
+
 async function onSubmit() {
   if (busy.value) return;
   error.value = "";
   const id = identifier.value.trim();
-  if (!id) {
-    error.value = t("auth.combined.needIdentifier");
-    return;
-  }
 
   // Step 1 — first press: decide sign-in vs sign-up, then unfold the form.
-  if (!showPassword.value) {
+  if (step.value === "start") {
+    if (!id) {
+      error.value = t("auth.combined.needIdentifier");
+      return;
+    }
     busy.value = true;
     try {
       const found = await lookup(id);
@@ -70,33 +121,42 @@ async function onSubmit() {
         error.value = t("auth.login.failed");
         return;
       }
-      mode.value = found;
-      showPassword.value = true;
-      // Two passwords are needed to register; the fields appear empty.
       if (found === "new") {
-        password.value = "";
-        confirmPassword.value = "";
+        const r = await $fetch<{ intent: Intent }>(
+          "/api/auth/identity/signup-intent",
+          { method: "POST", body: { identifier: id } },
+        );
+        intent.value = r.intent;
+        identifier.value = r.intent.identifier;
       }
+      step.value = found;
+      password.value = "";
+      confirmPassword.value = "";
+    } catch (e) {
+      error.value = messageFromError(e, t("auth.login.failed"));
+      return;
     } finally {
       busy.value = false;
     }
-    // Focus only once the field is enabled — a disabled input cannot take focus.
-    await nextTick();
-    passwordRef.value?.$el?.focus();
+    await focusPassword();
     return;
   }
 
   // Step 2 — second press: validate everything at once, then submit.
   busy.value = true;
   try {
-    if (mode.value === "new") {
-      if (!isValidUsername(username.value.trim())) {
-        error.value = t("auth.register.nameInvalid");
+    if (step.value === "new") {
+      if (!intent.value) {
+        // the step expired on the server — start over
+        await back();
         return;
       }
-      const mail = isEmail.value ? id : email.value.trim();
-      if (!isEmail.value && !EMAIL_RE.test(mail)) {
+      if (isUsername.value && !EMAIL_RE.test(email.value.trim())) {
         error.value = t("auth.register.emailInvalid");
+        return;
+      }
+      if (!isUsername.value && !isValidUsername(username.value.trim())) {
+        error.value = t("auth.register.nameInvalid");
         return;
       }
       if (password.value.length < PASSWORD_MIN) {
@@ -107,28 +167,32 @@ async function onSubmit() {
         error.value = t("auth.register.passwordMismatch");
         return;
       }
-      await signUpEmail(username.value.trim(), mail, password.value);
+      await $fetch("/api/auth/identity/signup", {
+        method: "POST",
+        body: {
+          username: isUsername.value ? undefined : username.value.trim(),
+          email: isUsername.value ? email.value.trim() : undefined,
+          password: password.value,
+        },
+      });
+      intent.value = null;
+      await refreshUser();
     } else {
       if (!password.value) {
         error.value = t("auth.login.needPassword");
         return;
       }
+      const { signInEmail } = useAuth();
       await signInEmail(id, password.value);
     }
     await continueTo(redirectTarget());
   } catch (e) {
     error.value = messageFromError(e, t("auth.login.failed"));
+    if (/sign-up step has expired/i.test(error.value)) await back();
   } finally {
     busy.value = false;
   }
 }
-
-// A different identifier means a different account — start over.
-watch(identifier, () => {
-  showPassword.value = false;
-  mode.value = "start";
-  error.value = "";
-});
 
 async function onOAuth(provider: ProviderId) {
   try {
@@ -158,21 +222,40 @@ async function onPasskey() {
     </CardHeader>
     <CardContent>
       <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
+        <!-- step 1: "username or e-mail". Step 2: the label says which one it
+             turned out to be, and the field is locked — "back" unlocks it. -->
         <div class="flex flex-col gap-2">
           <Label for="identifier">{{
-            t("auth.combined.identifierLabel")
+            step === "start"
+              ? t("auth.combined.identifierLabel")
+              : isUsername
+                ? t("auth.register.nameLabel")
+                : t("auth.register.emailLabel")
           }}</Label>
           <Input
             id="identifier"
+            ref="identifierRef"
             v-model="identifier"
             :placeholder="t('auth.combined.identifierPh')"
             autocomplete="username"
-            :disabled="busy"
+            :disabled="busy || step !== 'start'"
           />
         </div>
 
-        <template v-if="showPassword">
-          <div v-if="mode === 'new'" class="flex flex-col gap-2">
+        <template v-if="step !== 'start'">
+          <!-- registering: only the half the identifier did not supply -->
+          <div v-if="step === 'new' && isUsername" class="flex flex-col gap-2">
+            <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
+            <Input
+              id="email"
+              v-model="email"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+              :disabled="busy"
+            />
+          </div>
+          <div v-if="step === 'new' && !isUsername" class="flex flex-col gap-2">
             <Label for="username">{{ t("auth.register.nameLabel") }}</Label>
             <Input
               id="username"
@@ -184,21 +267,9 @@ async function onPasskey() {
             />
           </div>
 
-          <div v-if="needsEmail" class="flex flex-col gap-2">
-            <Label for="email">{{ t("auth.register.emailLabel") }}</Label>
-            <Input
-              id="email"
-              v-model="email"
-              type="email"
-              placeholder="you@example.com"
-              autocomplete="email"
-              :disabled="busy"
-            />
-          </div>
-
           <div class="flex flex-col gap-2">
             <Label for="password">{{
-              mode === "new"
+              step === "new"
                 ? t("auth.register.passwordLabel")
                 : t("auth.login.passwordLabel")
             }}</Label>
@@ -209,13 +280,13 @@ async function onPasskey() {
               type="password"
               placeholder="••••••••"
               :autocomplete="
-                mode === 'new' ? 'new-password' : 'current-password'
+                step === 'new' ? 'new-password' : 'current-password'
               "
               :disabled="busy"
             />
           </div>
 
-          <div v-if="mode === 'new'" class="flex flex-col gap-2">
+          <div v-if="step === 'new'" class="flex flex-col gap-2">
             <Label for="confirm">{{ t("auth.register.confirmLabel") }}</Label>
             <Input
               id="confirm"
@@ -238,12 +309,21 @@ async function onPasskey() {
             class="animate-spin"
           />
           {{
-            mode === "new"
+            step === "new"
               ? t("auth.combined.createAndSignIn")
               : t("auth.login.submit")
           }}
         </Button>
-
+        <Button
+          v-if="step !== 'start'"
+          type="button"
+          variant="ghost"
+          :disabled="busy"
+          @click="back"
+        >
+          <Icon spec="ArrowLeft" :size="16" />
+          {{ t("auth.combined.back") }}
+        </Button>
         <template v-if="providerList.length">
           <div class="relative my-1">
             <div class="absolute inset-0 flex items-center">

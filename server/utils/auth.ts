@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sendOrgInvitationMail } from "./orgInvitationMail";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { betterAuth } from "better-auth";
@@ -410,9 +411,16 @@ export const auth = betterAuth({
       // loop), so email-matched invitations must not require a verified email —
       // otherwise invitees can never see or accept their invitations.
       requireEmailVerificationOnInvitation: false,
-      // Invitations are surfaced in the UI (pending invites list) rather than
-      // emailed for now; wire this to the SMTP sender later.
-      sendInvitationEmail: async () => {},
+      // The invitee gets a mail; the invitation is also listed in the UI
+      // (pending invites) for an account that already exists. A mail failure
+      // must not fail the invitation itself.
+      sendInvitationEmail: async (data) => {
+        try {
+          await sendOrgInvitationMail(data);
+        } catch (e) {
+          console.error("[org] invitation e-mail not sent:", e);
+        }
+      },
       // Register the app-level tiers beyond Better Auth's defaults
       // (admin/owner/member). Without this, invite-member and
       // update-member-role reject the role with ROLE_NOT_FOUND. All app
