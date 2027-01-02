@@ -80,8 +80,9 @@ async function back() {
   confirmPassword.value = "";
   if (intent.value) {
     intent.value = null;
-    await $fetch("/api/auth/identity/signup-intent", {
-      method: "DELETE",
+    await $fetch("/api/auth/identity/signup-cancel", {
+      method: "POST",
+      body: {},
     }).catch(() => {});
   }
   await nextTick();

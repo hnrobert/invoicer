@@ -18,9 +18,10 @@ import {
  *   GET  /identity/lookup?q=<name|email>   does this account exist?
  *   POST /identity/signup-social          sign up with own details AND link
  *                                         a parked GitHub identity
- *   POST/GET/DELETE /identity/signup-intent  the sign-up step the visitor is
+ *   POST/GET /identity/signup-intent      the sign-up step the visitor is
  *                                         in: which username or e-mail they
  *                                         want to register with
+ *   POST /identity/signup-cancel          leave that step again
  *   POST /identity/signup                 finish that sign-up
  *
  * Why signup-intent: the sign-in page unfolds into a registration step once
@@ -136,19 +137,11 @@ export function identityPlugin(): BetterAuthPlugin {
 
       "identity/signup-intent": createAuthEndpoint(
         "/identity/signup-intent",
-        {
-          method: ["POST", "GET", "DELETE"],
-          requireHeaders: true,
-        },
+        { method: ["POST", "GET"], requireHeaders: true },
         async (ctx) => {
           const secret = ctx.context.secret;
           const clear = () =>
             ctx.setCookie(INTENT_COOKIE, "", intentCookieOptions(ctx, 0));
-
-          if (ctx.request?.method === "DELETE") {
-            clear();
-            return { ok: true };
-          }
 
           if (ctx.request?.method === "GET") {
             const intent = unpackIntent(
@@ -200,6 +193,15 @@ export function identityPlugin(): BetterAuthPlugin {
             intentCookieOptions(ctx, Math.round(INTENT_TTL_MS / 1000)),
           );
           return { intent };
+        },
+      ),
+
+      "identity/signup-cancel": createAuthEndpoint(
+        "/identity/signup-cancel",
+        { method: "POST", requireHeaders: true },
+        async (ctx) => {
+          ctx.setCookie(INTENT_COOKIE, "", intentCookieOptions(ctx, 0));
+          return { ok: true };
         },
       ),
 
