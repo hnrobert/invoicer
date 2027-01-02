@@ -139,20 +139,29 @@ export function useOrgs() {
     );
   }
 
-  async function removeMember(memberId: string): Promise<void> {
+  // Both take the organisation explicitly: the session has no "active"
+  // organisation while the user is on an /orgs/<slug> page, and better-auth
+  // would answer "No active organization".
+  async function removeMember(
+    memberId: string,
+    organizationId?: string,
+  ): Promise<void> {
     await $fetch("/api/auth/organization/remove-member", {
       method: "POST",
-      body: { memberId },
+      body: organizationId ? { memberId, organizationId } : { memberId },
     });
   }
 
   async function updateMemberRole(
     memberId: string,
     role: OrgRole,
+    organizationId?: string,
   ): Promise<void> {
     await $fetch("/api/auth/organization/update-member-role", {
       method: "POST",
-      body: { memberId, role },
+      body: organizationId
+        ? { memberId, role, organizationId }
+        : { memberId, role },
     });
   }
 
