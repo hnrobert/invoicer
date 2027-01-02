@@ -45,11 +45,11 @@ shadcn-vue**, deployable via **Docker Compose**.
     bundled `chi_sim` / `chi_tra` / `eng` language data. Runs entirely on the
     server — **no third-party OCR API**.
 - **Matching** ported from the original system: title by containment, tax ID by
-  exact match, amount from 价税合计 / 小写 (¥). Qualified = both match; partial
+  exact match, amount from the invoice's total (价税合计) / amount in figures (小写, ¥). Qualified = both match; partial
   or no-amount → needs manual review; neither → unqualified.
 - **Manual review** for ambiguous invoices (optionally enter a missing amount).
 - **Email audit reports** (HTML table + compliant total) via configurable SMTP.
-- **Dark mode** (class-based, no-FOUC) and **i18n** (中文 / English).
+- **Dark mode** (class-based, no-FOUC) and **i18n** (Chinese / English).
 - **Docker Compose** deployment with persistent volumes for the DB and uploads.
 
 ### Roadmap
@@ -134,7 +134,7 @@ credentials are set, and its sign-in button is hidden otherwise. GitHub needs a
 [GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps) with the
 `user:email` scope; WeChat needs a [website-application
 app](https://developers.weixin.qq.com/doc/oplatform/Website_App/WeChat_Login/Wechat_Login.html)
-on the WeChat Open Platform with the 授权回调域 (authorized callback domain) set
+on the WeChat Open Platform with the authorized callback domain (授权回调域) set
 to your `SITE_URL` host.
 
 ---
@@ -146,7 +146,7 @@ UI strings live in **`i18n/locales/{zh,en}.json5`**. JSON5 is used (rather than
 natively — it supports `//` and `/* */` comments and trailing commas, so each
 locale file stays self-documenting.
 
-- Default locale: **中文 (`zh`)**, with **English (`en`)** available via the
+- Default locale: **Chinese (`zh`)**, with **English (`en`)** available via the
   language switcher in the header.
 - Strategy: `no_prefix` (no `/en/…` URL prefixes); the locale is remembered in a
   cookie and auto-detected from the browser on first visit.
@@ -238,14 +238,14 @@ Add the server with no credentials. The first tool call that needs you is
 refused with `401`, which starts the standard MCP authorization (OAuth 2.1
 authorization code with PKCE): the client registers itself
 (`/oauth/register`), opens the site in your browser, you sign in and click
-**允许** once, and the client receives a token that lasts 30 days. The token
+**Allow** once, and the client receives a token that lasts 30 days. The token
 is a personal access token of yours — listed and revocable under
-**Settings → 访问令牌**. Discovery is through
+**Settings → Access tokens**. Discovery is through
 `/.well-known/oauth-protected-resource` and
 `/.well-known/oauth-authorization-server`.
 
 **Or connect with a token you create yourself** (no browser round-trip):
-create one under **Settings → 访问令牌 (Access tokens)**, then:
+create one under **Settings → Access tokens**, then:
 
 ```bash
 claude mcp add --transport http invoicer https://invoicer.hnrobert.space/mcp \
@@ -258,7 +258,7 @@ pushing their bytes through the model:
 
 ```bash
 curl -H "Authorization: Bearer inv_…" \
-  -F "files=@发票1.pdf" -F "files=@发票2.pdf" \
+  -F "files=@invoice1.pdf" -F "files=@invoice2.pdf" \
   https://invoicer.hnrobert.space/api/campaigns/1/upload
 curl -H "Authorization: Bearer inv_…" https://invoicer.hnrobert.space/api/campaigns/1
 # repeat until "has_pending": false, then read invoices[]
@@ -276,7 +276,7 @@ Tools (snake_case arguments, same names as the API fields):
 | Session   | `whoami`, `login`, `logout`                                                                                                                                                                                                                                                                                                                                                    |
 | Campaigns | `list_organizations`, `list_org_members`, `list_campaigns`, `get_campaign`, `create_campaign`, `update_campaign_settings`, `delete_campaign` (needs the campaign name as confirmation), `list_collaborators`, `add_collaborator`, `remove_collaborator`                                                                                                                        |
 | Files     | `upload_files` (base64 for small files, or an https URL), `get_invoice_text`, `set_invoice_amount`, `submit_invoice`, `submit_all`, `review_invoice`, `delete_file`, `clear_files`                                                                                                                                                                                             |
-| Channels  | `list_channels`, `create_channel`, `delete_channel`, `add_channel_reviewer`, `remove_channel_reviewer`, `assign_invoices_to_channel`. A channel (渠道) is how a campaign's files are split, e.g. 团委 / CS                                                                                                                                                                     |
+| Channels  | `list_channels`, `create_channel`, `delete_channel`, `add_channel_reviewer`, `remove_channel_reviewer`, `assign_invoices_to_channel`. A channel is how a campaign's files are split, e.g. by department (团委 / CS)                                                                                                                                                                     |
 | Items     | `propose_items` (how unattached files would group — a proposal, nothing is written), `confirm_item_proposal` (creates the items and attaches the files), `list_items`, `create_item`, `update_item`, `delete_item`, `assign_invoices_to_item` — `channel_id` names the item's channel; `payers` is a list; an amount left out is an even share of what the others did not take |
 | Titles    | `list_titles`, `create_title`, `create_title_from_text`, `parse_invoice_title`, `update_title`, `delete_title`                                                                                                                                                                                                                                                                 |
 | Export    | `export_campaign` (csv as text; binary formats base64 when small, otherwise as a curl command)                                                                                                                                                                                                                                                                                 |
